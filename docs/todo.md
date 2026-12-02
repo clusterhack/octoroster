@@ -31,11 +31,13 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** `src/config.ts` parses and validates `process.env` into a typed, frozen `Config`. Invalid input produces one error that names every missing or malformed variable.
 
 **Acceptance criteria:**
-- [ ] Valid env produces a `Config` with `PORT` defaulting to 4000, `PUBLIC_BASE_URL` normalized with no trailing slash and required to be `https:` unless `NODE_ENV=development`, and `TOKEN_SECRET` decoded to at least 32 bytes.
-- [ ] Missing or malformed vars throw an error listing every problem (not only the first). Secret values never appear in the message. A test checks that a malformed `MONGODB_URI` containing a password produces an error that mentions the variable name but not the URI or password.
+- [x] Valid env produces a `Config` with `PORT` defaulting to 4000, `PUBLIC_BASE_URL` normalized with no trailing slash and required to be `https:` unless `NODE_ENV=development`, and `TOKEN_SECRET` decoded to at least 32 bytes.
+- [x] Missing or malformed vars throw an error listing every problem (not only the first). Secret values never appear in the message. A test checks that a malformed `MONGODB_URI` containing a password produces an error that mentions the variable name but not the URI or password.
 
 **Verification:**
-- [ ] `npx vitest run test/config.test.ts`
+- [x] `npx vitest run test/config.test.ts`
+
+**Done (2026-12-02).** 31 tests, 100% coverage of `src/config.ts`. Beyond the criteria: `NODE_ENV` is limited to `production`/`development`/`test` (default `production`); `PUBLIC_BASE_URL` must be a bare origin (no path, query or fragment); the `CHANGE_ME` placeholder from `.env.example` is rejected; `MONGODB_URI` must use `mongodb://` or `mongodb+srv://` and name a database. No error message echoes any supplied value.
 
 **Dependencies:** Task 1
 **Files:** `src/config.ts`, `test/config.test.ts`
