@@ -1,0 +1,325 @@
+# Octoroster V1 — Task List
+
+Plan: [plan.md](plan.md) · Spec: [SPEC.md](SPEC.md)
+
+Every task also has to meet the standing bar: `npm run typecheck && npm run lint && npm test` pass, 2-space indentation, no secrets in code or logs, and the spec's Boundaries respected. "SC n" refers to spec success criterion n.
+
+---
+
+## Phase 1: Foundation
+
+### Task 1: Project scaffold
+
+**Description:** Set up the npm/TypeScript project with exactly the dependencies the spec lists, plus the lint, format and test tooling and every npm script from the spec's Commands section.
+
+**Acceptance criteria:**
+- [ ] `package.json` has the spec's runtime dependencies (`fastify`, `@fastify/formbody`, `mongodb`) and dev dependencies, the scripts `dev`, `build`, `start`, `test`, `test:watch`, `test:coverage`, `typecheck`, `lint` and `format`, `"type": "module"`, and `engines.node` `>=26`. `.nvmrc` contains `26`.
+- [ ] `tsconfig.json` is `strict`, targets ESM, and covers `src/`, `test/` and `scripts/`. `tsconfig.build.json` emits only `src/` to `dist/`. `.prettierrc.json` sets `"tabWidth": 2`. `eslint.config.js` uses `typescript-eslint` recommended-type-checked.
+- [ ] `.env.example` lists every env var from the spec with placeholders.
+
+**Verification:**
+- [ ] `npm ci && npm run typecheck && npm run lint && npm test` succeeds (Vitest is allowed to pass with no tests).
+
+**Dependencies:** None
+**Files:** `package.json`, `package-lock.json`, `tsconfig.json`, `tsconfig.build.json`, `.prettierrc.json`, `eslint.config.js`, `vitest.config.ts`, `.nvmrc`, `.env.example` (all config; no `src/` yet)
+**Scope:** S (many files, but each is a small config file)
+
+### Task 2: Config loading and validation
+
+**Description:** `src/config.ts` parses and validates `process.env` into a typed, frozen `Config`. Invalid input produces one error that names every missing or malformed variable.
+
+**Acceptance criteria:**
+- [ ] Valid env produces a `Config` with `PORT` defaulting to 4000, `PUBLIC_BASE_URL` normalized with no trailing slash and required to be `https:` unless `NODE_ENV=development`, and `TOKEN_SECRET` decoded to at least 32 bytes.
+- [ ] Missing or malformed vars throw an error listing every problem (not only the first). Secret values never appear in the message. A test checks that a malformed `MONGODB_URI` containing a password produces an error that mentions the variable name but not the URI or password.
+
+**Verification:**
+- [ ] `npx vitest run test/config.test.ts`
+
+**Dependencies:** Task 1
+**Files:** `src/config.ts`, `test/config.test.ts`
+**Scope:** S
+
+### Task 3: Mongo client, app/server skeleton, `/healthz`, test harness
+
+**Description:** Set up a Mongo connection with `ensureIndexes()` (empty for now, filled in by later tasks), `buildApp(deps)` returning a Fastify instance, `server.ts` (load config, connect, ensure indexes, listen), and `GET /healthz`. Add the test helper that gives each test file a fresh database on `mongodb-memory-server`. Configure the logger so request URLs are logged **without query strings**.
+
+**Acceptance criteria:**
+- [ ] `/healthz` returns 200 when `db.command({ ping: 1 })` succeeds and 503 when it doesn't.
+- [ ] A connection or authentication failure at startup exits non-zero with a message ("MongoDB authentication failed" or "MongoDB unreachable") that contains neither the URI nor the password. The driver's error is reduced to its code and name before logging.
+- [ ] Logged request URLs leave out the query string (a test asserts that `?t=secret` doesn't appear in captured log output).
+- [ ] `test/helpers/db.ts` starts in-memory Mongo, runs `ensureIndexes()`, and tears down cleanly. The MongoDB binary is pinned to the latest 8.0.x patch and the Ubuntu 22.04 build (`MONGOMS_VERSION`, `MONGOMS_DISTRO=ubuntu-22.04`) and runs on Manjaro, or a fallback from the plan's Risks is chosen and documented.
+
+**Verification:**
+- [ ] `npx vitest run test/app.test.ts`
+- [ ] Manual: `npm run build && npm start` with a local Mongo; `curl localhost:4000/healthz` → 200
+
+**Dependencies:** Task 2
+**Files:** `src/db/client.ts`, `src/app.ts`, `src/server.ts`, `test/helpers/db.ts`, `test/app.test.ts` (+ `vitest.config.ts` env)
+**Scope:** M
+
+### Task 4: `html` tagged template and signed tokens
+
+**Description:** `lib/html.ts` provides an auto-escaping `html` tagged template (with nested `html` fragments marked safe, so they aren't escaped twice). `lib/token.ts` provides `sign(payload, ttl)` and `verify(token)` using HMAC-SHA256 with a timestamp, for `{ userId, courseId }`.
+
+**Acceptance criteria:**
+- [ ] Interpolated strings have `& < > " '` escaped. Arrays of fragments join correctly. Only a value produced by `html` itself (no raw-string escape hatch) skips escaping.
+- [ ] Tokens are URL-safe. `verify` rejects a tampered payload, a tampered signature, a different secret, and a token past its TTL (10 min, with an injectable clock). Signatures are compared in constant time.
+
+**Verification:**
+- [ ] `npx vitest run test/lib`
+
+**Dependencies:** Task 1
+**Files:** `src/lib/html.ts`, `src/lib/token.ts`, `test/lib/html.test.ts`, `test/lib/token.test.ts`
+**Scope:** S
+
+### Task 5: OAuth 1.0a signature verification
+
+**Description:** `lti/oauth1.ts` builds the OAuth 1.0a signature base string (RFC 5849: RFC 3986 encoding, sorted parameters including repeated keys, normalized URL) and checks an HMAC-SHA1 signature in constant time. This is the highest-risk pure module, so it comes early.
+
+**Acceptance criteria:**
+- [ ] The base string and signature match published OAuth 1.0a test vectors (RFC 5849 §3.4.1 example) and at least one LTI 1.1 launch fixture signed by an independent implementation (a small, documented Python `oauthlib` script, or vectors copied from it into the fixture).
+- [ ] Rejects: a missing `oauth_signature`, a wrong secret, a changed parameter, a changed URL, and a non-HMAC-SHA1 `oauth_signature_method`. Accepts parameters with unicode, spaces, `+`, `~` and `*`.
+
+**Verification:**
+- [ ] `npx vitest run test/lti/oauth1.test.ts`
+
+**Dependencies:** Task 1
+**Files:** `src/lti/oauth1.ts`, `test/lti/oauth1.test.ts`, `test/fixtures/oauth1-vectors.json`
+**Scope:** S
+
+### Checkpoint 1: Foundation
+- [ ] `npm run typecheck && npm run lint && npm test` pass
+- [ ] `npm run build && npm start` → `/healthz` 200 against a local Mongo
+- [ ] Human review before Phase 2
+
+---
+
+## Phase 2: LTI launch slice
+
+### Task 6: Launch param mapping
+
+**Description:** `lti/params.ts` turns a verified launch's form fields into `{ user, course, enrollment }` fields, or a typed `MissingIdentity` error. It's pure and does no I/O.
+
+**Acceptance criteria:**
+- [ ] `custom_canvas_user_login_id`, `user_id` and `custom_canvas_user_id` are required and non-empty after trimming. Any missing one gives `MissingIdentity` listing which ones (SC 5, first half).
+- [ ] Profile fields (`lis_person_name_full/given/family`, `lis_person_contact_email_primary`, `lis_person_sourcedid`, `context_title`, `context_label`) map to the spec's field names, with `null` when absent or empty. `platformGuid` = `tool_consumer_instance_guid` or the consumer key. `roles` = split and deduplicated `roles` plus `ext_roles`. `context_id` is required.
+
+**Verification:**
+- [ ] `npx vitest run test/lti/params.test.ts`
+
+**Dependencies:** Task 1
+**Files:** `src/lti/params.ts`, `test/lti/params.test.ts`
+**Scope:** S
+
+### Task 7: Persistence for users, courses, enrollments and nonces
+
+**Description:** DB modules and their indexes. Users are upserted by `(platformGuid, canvasLoginId)`. Duplicate-key errors on `ltiUserId` or `canvasUserId`, and an existing user whose stored ids differ, turn into a typed `IdentityMismatch`. Nonces are recorded with `insertOne`, and a duplicate means a replay.
+
+**Acceptance criteria:**
+- [ ] `ensureIndexes()` creates every index the spec lists for `users`, `courses`, `enrollments` and `ltiNonces` (TTL 10 min). A test lists the indexes and checks their keys and options.
+- [ ] Upserting the same launch twice leaves exactly one user, course and enrollment, with updated `roles`, profile fields, `lastLaunchAt` and `updatedAt` (SC 4). A later non-null profile value replaces an earlier `null`.
+- [ ] Each id clash (same NetID with a different `user_id`, same NetID with a different Canvas id, same `user_id` with a different NetID) gives `IdentityMismatch` and writes nothing. `recordNonce` returns `false` on a replay.
+
+**Verification:**
+- [ ] `npx vitest run test/db`
+
+**Dependencies:** Tasks 3, 6
+**Files:** `src/db/users.ts`, `src/db/courses.ts`, `src/db/enrollments.ts`, `src/db/nonces.ts`, `test/db/launch-persistence.test.ts` (+ index registration in `src/db/client.ts`)
+**Scope:** M
+
+### Task 8: `POST /lti/launch` route and pages
+
+**Description:** Wire the launch together: parse the form body, look up the consumer key, check the signature (URL from `PUBLIC_BASE_URL`), timestamp (±5 min) and nonce, map params, upsert, and render. Also add a shared page layout (a minimal unstyled `<style>` placeholder until Task 16) plus the launch and error views. The launch page shows the user, course, roles, and either the linked GitHub login or a "Proceed to GitHub" `<a target="_blank">` to `/github/start?t=<token>`.
+
+**Acceptance criteria:**
+- [ ] A valid signed launch gives 200, the page shows name (or placeholder), course title, roles and the Proceed link with a valid token, and the records are written (SC 2, 4).
+- [ ] Bad signature, unknown key, stale or future timestamp, or replayed nonce gives 401 and **no writes**, which the test checks by counting documents (SC 3). A missing id gives 400 with the spec's message (SC 5). An identity mismatch gives 409, a "contact course staff" page, and a log entry with the three ids but no secrets (SC 5).
+- [ ] Every user- or course-supplied value is escaped (a test injects `<script>` into the name and title).
+
+**Verification:**
+- [ ] `npx vitest run test/lti/launch.test.ts`
+
+**Dependencies:** Tasks 4, 5, 7
+**Files:** `src/lti/launch.ts`, `src/views/layout.ts`, `src/views/launch.ts`, `src/views/error.ts`, `test/lti/launch.test.ts` (+ `test/helpers/lti.ts`: test-side launch signer)
+**Scope:** M
+
+### Task 9: Local dev launch script
+
+**Description:** `scripts/dev-launch.ts` uses the `.env` credentials to write a signed, auto-submitting HTML launch form to a temporary file and print its path. Options set the NetID, name, role and course, so the UI can be clicked through locally without Canvas.
+
+**Acceptance criteria:**
+- [ ] `npm run dev:launch -- --login alice --role Learner` produces a form that launches into `npm run dev` with a 200 page.
+- [ ] Reuses the test-side signer (one signing implementation for tests and the script). Refuses to run unless `PUBLIC_BASE_URL` points at localhost.
+
+**Verification:**
+- [ ] Manual: open the generated file in a browser and check that the launch page renders. Repeating with a different `--login` creates a second user.
+
+**Dependencies:** Task 8
+**Files:** `scripts/dev-launch.ts`, `package.json` (script), `test/helpers/lti.ts` (shared signer, moved if needed)
+**Scope:** S
+
+### Task 10: `GET /lti/config.xml`
+
+**Description:** Serve the Canvas LTI 1.1 XML config: title, description, launch URL from `PUBLIC_BASE_URL`, `privacy_level=public`, and course navigation placement.
+
+**Acceptance criteria:**
+- [ ] Returns `application/xml` that parses as XML and contains the launch URL, `public` privacy and a `course_navigation` extension (SC 1, automated part).
+- [ ] The output is snapshot-tested, and every interpolated value is XML-escaped.
+
+**Verification:**
+- [ ] `npx vitest run test/lti/configXml.test.ts`
+
+**Dependencies:** Task 3
+**Files:** `src/lti/configXml.ts`, `test/lti/configXml.test.ts`
+**Scope:** XS
+
+### Task 11: Deployment artifacts and instructor install README
+
+**Description:** Two interchangeable ways to run the server on the VM, plus Nginx. The operator picks one.
+- **(A) systemd:** `deploy/octoroster.service` runs `/usr/bin/node --env-file=.env dist/server.js` with `User=octoroster`, `Group=octoroster` and `WorkingDirectory=/home/octoroster/octoroster`, and restarts on failure. It uses NodeSource's global Node, so there's no nvm in the service environment.
+- **(B) PM2:** `deploy/ecosystem.config.cjs` defines one app in fork mode, 1 instance: `script: "dist/server.js"`, `node_args: "--env-file=.env"`, `cwd: "/home/octoroster/octoroster"`, autorestart on, a `kill_timeout` long enough for graceful shutdown, and no `watch`. It runs as the `octoroster` account (`sudo -u octoroster pm2 start deploy/ecosystem.config.cjs`). Boot persistence comes from `sudo pm2 startup systemd -u octoroster --hp /home/octoroster` and `sudo -u octoroster pm2 save`. PM2 isn't added to `package.json`.
+- The server shuts down gracefully on `SIGINT`/`SIGTERM` (`app.close()`, then the Mongo client closes), so both managers stop it cleanly.
+
+Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** header rewriting that would affect signatures), and README sections for operator setup and instructor install (config URL, shared key and secret, "By URL").
+
+**Acceptance criteria:**
+- [ ] `deploy/octoroster.service`, `deploy/ecosystem.config.cjs` and `deploy/nginx.conf.example` exist, with comments for every value the operator has to edit. The README says to use **one** of systemd or PM2, never both.
+- [ ] `SIGTERM` makes the process exit 0 after closing Fastify and Mongo (integration test that spawns `dist/server.js` against in-memory Mongo).
+- [ ] The README covers dev setup (`nvm install && nvm use`, `npm ci`); **VM account setup** (the `groupadd --gid <id>` + `useradd --uid <id> --gid octoroster ...` commands from the spec, with the `id octoroster` check, plus an optional read-only GitHub deploy key for `octoroster` if the repo is private); first deploy (`sudo -u octoroster git clone ... /home/octoroster/octoroster`, `npm ci && npm run build`); later deploys (`git pull && npm ci && npm run build` as `octoroster`, then restart); `.env` setup (`chown octoroster:octoroster`, `chmod 600`), enabling the service, the Nginx site, and step-by-step Canvas install for instructors (part of SC 15).
+- [ ] The README has a **MongoDB setup** section for `mongodb-org` on Ubuntu 22.04, with copy-pasteable `mongosh` and shell steps in this order:
+  1. While access control is still off, create an **admin user** (`userAdminAnyDatabase` + `readWriteAnyDatabase` on `admin`) so you aren't locked out.
+  2. Create the **`octoroster` user** in the `octoroster` database with only `readWrite` there, and a generated password (for example `openssl rand -base64 32`), noting that it must be URL-encoded in `MONGODB_URI`.
+  3. **Turn on access control:** set `security.authorization: enabled` in `/etc/mongod.conf` and confirm `net.bindIp: 127.0.0.1`, then `sudo systemctl restart mongod`.
+  4. **Verify:** an unauthenticated `mongosh` can't list databases. `mongosh "<MONGODB_URI>"` can read and write `octoroster` but gets *unauthorized* on another database. Start the app and check `/healthz`.
+
+**Verification:**
+- [ ] `systemd-analyze verify deploy/octoroster.service` (where available) and `nginx -t` with the example in a scratch config (where available); otherwise a careful review.
+- [ ] `node -e "console.log(require('./deploy/ecosystem.config.cjs'))"` loads it and shows the expected fields. PM2 itself isn't on the dev machines, so the user runs it on the VM at Checkpoint 2.
+- [ ] Human review of the README.
+
+**Dependencies:** Task 10
+**Files:** `deploy/octoroster.service`, `deploy/ecosystem.config.cjs`, `deploy/nginx.conf.example`, `README.md`, `src/server.ts` (signal handling) + `test/server.test.ts`
+**Scope:** M (config files + one small signal-handling change)
+
+### Checkpoint 2: Real Canvas launch (human-assisted)
+- [ ] All automated checks pass
+- [ ] User deploys to the VM with systemd **or** PM2. `https://octoroster.do.clusterhack.net/healthz` → 200; it survives a reboot (SC 12)
+- [ ] Rutgers sandbox: install by URL with the shared key; the tool appears in course navigation (SC 1)
+- [ ] Launch as instructor and as test student: correct name, course, roles; Mongo records match (SC 2, 4)
+- [ ] Note the real Canvas parameter names and values seen, and update `test/fixtures` with a sanitized real launch (no real names or emails)
+- [ ] Human review before Phase 3
+
+---
+
+## Phase 3: GitHub linking
+
+### Task 12: GitHub OAuth client
+
+**Description:** `github/oauth.ts` provides `authorizeUrl(state)` (no `scope` parameter, `redirect_uri` from `PUBLIC_BASE_URL`), `exchangeCode(code)` (POST to GitHub's token endpoint, `Accept: application/json`), and `fetchUser(token)` returning `{ id, login }`. `fetch` is injected.
+
+**Acceptance criteria:**
+- [ ] The authorize URL has `client_id`, `redirect_uri` and `state`, and no `scope`.
+- [ ] Error responses from GitHub (`error=bad_verification_code`, non-200 status, malformed JSON) become typed errors. The access token is only returned to the caller, never logged or stored.
+
+**Verification:**
+- [ ] `npx vitest run test/github/oauth.test.ts`
+
+**Dependencies:** Task 2
+**Files:** `src/github/oauth.ts`, `test/github/oauth.test.ts`
+**Scope:** S
+
+### Task 13: `/github/start` and `/github/callback` (link and lock)
+
+**Description:** `start` checks the token, refuses if the user is already linked, inserts `oauthStates { state, userId, courseId }` (TTL 10 min, unique), and redirects to GitHub. `callback` atomically finds and deletes the state, exchanges the code, fetches the user, and runs the conditional `github` update (`$exists: false`). It renders a success, already-linked or error page.
+
+**Acceptance criteria:**
+- [ ] Happy path: `github.{id, login, linkedAt}` is stored, and a "you can close this tab" success page is shown (SC 6, server side).
+- [ ] An already-linked user: `start` refuses, and a callback leaves the link unchanged; both show the "contact course staff" message (SC 8). Two concurrent callbacks for the same user produce exactly one link.
+- [ ] Expired or tampered tokens, and unknown or reused `state` values, are rejected (SC 9).
+
+**Verification:**
+- [ ] `npx vitest run test/github/routes.test.ts`
+
+**Dependencies:** Tasks 8, 12
+**Files:** `src/github/routes.ts`, `src/db/oauthStates.ts`, `src/db/users.ts` (add `linkGithub`), `src/views/callback.ts`, `test/github/routes.test.ts`
+**Scope:** M
+
+### Task 14: Link conflicts
+
+**Description:** Add the unique partial `(platformGuid, github.id)` index and the `linkConflicts` collection and indexes. When `linkGithub` hits a duplicate key on `github.id` and the owner is a different user, insert a conflict record and show the refusal message, which doesn't name the owner.
+
+**Acceptance criteria:**
+- [ ] User B claiming A's GitHub account leaves B unlinked and A unchanged, and creates exactly one `linkConflicts` doc with the spec's fields (SC 10).
+- [ ] Two users racing for the same account (`Promise.all`) give exactly one link and one conflict. The same user re-linking their own account isn't a conflict.
+- [ ] B's page says the account is in use and the attempt was recorded for course staff, and contains neither A's name nor A's NetID.
+
+**Verification:**
+- [ ] `npx vitest run test/github`
+
+**Dependencies:** Task 13
+**Files:** `src/db/linkConflicts.ts`, `src/db/users.ts`, `src/db/client.ts`, `src/github/routes.ts`, `test/github/conflicts.test.ts`
+**Scope:** M
+
+### Task 15: `/api/link-status` and the "Check status" button
+
+**Description:** A JSON endpoint authenticated by the token. The launch page gets a small inline script: after the user clicks Proceed, a "Check status" button appears, calls the endpoint, and updates the page.
+
+**Acceptance criteria:**
+- [ ] `GET /api/link-status?t=` returns `{ linked: false }` or `{ linked: true, github: { login } }`, and 401 for an invalid or expired token (SC 7, server side).
+- [ ] The script sets text with `textContent` (no `innerHTML`). No cookies are set by any route, which an integration test checks by asserting there's no `set-cookie` header across the whole launch → start → callback → status flow (SC 11).
+
+**Verification:**
+- [ ] `npx vitest run test/github/status.test.ts`
+- [ ] Manual with `dev:launch` and a dev GitHub OAuth App: click Proceed, link, click Check status, and see the login.
+
+**Dependencies:** Task 13
+**Files:** `src/github/routes.ts`, `src/views/launch.ts`, `test/github/status.test.ts`
+**Scope:** S
+
+### Checkpoint 3: Full flow in Canvas (human-assisted)
+- [ ] All automated checks pass. User redeploys
+- [ ] Rutgers sandbox, in Chrome **and** Safari with third-party cookies blocked: Proceed opens a tab, linking works, Check status shows the login, and a relaunch shows the locked link (SC 6–9, 11)
+- [ ] A second test user claiming the same GitHub account is refused, and the conflict is visible through `mongosh` (SC 10)
+- [ ] Human review before Phase 4
+
+---
+
+## Phase 4: Polish and completion
+
+### Task 16: Rutgers Canvas theme
+
+**Description:** `views/theme.css` holds CSS custom properties with the Rutgers Canvas values (each one annotated with its source), plus base styles for typography, buttons, links, and the info and error boxes. The layout inlines it. No CDN fonts or styles.
+
+**Acceptance criteria:**
+- [ ] Every page (launch, error, callback result) renders through the layout with the theme (a test asserts the `<style>` is present).
+- [ ] Colors and fonts are only defined as custom properties in `theme.css`; there are no hex literals anywhere else.
+
+**Verification:**
+- [ ] `npx vitest run test/views`
+- [ ] Manual: compare with the Canvas UI around it in the Rutgers sandbox (SC 13; human judgement)
+
+**Dependencies:** Task 8. Theme values: **ask the user first**, then read them from `rutgers.instructure.com` with Claude in Chrome in their logged-in browser.
+**Files:** `src/views/theme.css`, `src/views/layout.ts`, `test/views/layout.test.ts`, `package.json` (copy the CSS into `dist/` at build time, if it's read at runtime)
+**Scope:** S
+
+### Task 17: Operator README, coverage gates, final pass
+
+**Description:** Document the `mongosh` commands for unlocking a user's GitHub link and for listing a course's link conflicts (attempts from the course, plus attempts on accounts owned by its members). Set Vitest coverage thresholds to the spec's targets. Do a full pass against SC 1–15.
+
+**Acceptance criteria:**
+- [ ] The README has tested `mongosh` snippets for unlocking and for conflicts, each run against a seeded local DB (SC 15).
+- [ ] `vitest.config.ts` enforces ≥90% lines on `src/lti/**`, `src/lib/**` and `src/github/**`, and ≥80% overall, and `npm run test:coverage` passes (SC 14).
+
+**Verification:**
+- [ ] `npm run typecheck && npm run lint && npm run test:coverage && npm run build`
+- [ ] Walk through SC 1–15 and tick each one with evidence
+
+**Dependencies:** Tasks 14, 15, 16
+**Files:** `README.md`, `vitest.config.ts`
+**Scope:** S
+
+### Checkpoint: Complete
+- [ ] All 15 spec success criteria met
+- [ ] Coverage targets met
+- [ ] Spec updated with anything learned during implementation (for example the real Canvas parameter names)
+- [ ] Ready for review

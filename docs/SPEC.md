@@ -1,6 +1,6 @@
 # Spec: Octoroster — V1
 
-Status: proposed (awaiting approval)
+Status: approved (2026-12-02)
 Background: [DESIGN.md](DESIGN.md). This spec settles the TODOs there for V1.
 
 ## Objective
@@ -23,7 +23,7 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 ## Key decisions
 
 | Topic | Decision |
-|---|---|
+| --- | --- |
 | LTI version | **LTI 1.1** basic launch, verified with OAuth 1.0a HMAC-SHA1. Instructors install it themselves with a consumer key and secret. (LTI 1.3 is out of scope for V1; see Deferred.) |
 | Canvas install | We serve an XML config at `/lti/config.xml` for Canvas's "By URL" install. Privacy level is `public`, so names and emails come through. Placement is course navigation. |
 | Credentials | **One shared consumer key/secret** for the whole deployment, set in env. The operator gives it to any instructor who asks. Records are still kept apart per Canvas instance by `tool_consumer_instance_guid`. |
@@ -39,7 +39,21 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 
 ## Tech Stack
 
-- **Runtime:** current Node.js LTS, pinned through `engines` and `.nvmrc`. Deployed on an Ubuntu VM.
+- **Runtime:** Node.js **26 LTS**, pinned through `.nvmrc` (`26`) and `engines` (`>=26`).
+  - **Production:** an Ubuntu 22.04 LTS VM. Node is installed globally from the NodeSource apt repo (`/usr/bin/node`). The server runs under **one of two supported process managers**, chosen by the operator:
+    - **systemd** using `deploy/octoroster.service`, or
+    - **PM2** (installed globally on the VM) using `deploy/ecosystem.config.cjs`. PM2 handles boot persistence itself through `pm2 startup systemd` and `pm2 save`.
+    - PM2 is **not** a project dependency, and dev machines don't have it. Nothing in `package.json`, the code or the tests may need it. The server behaves the same under either manager: it logs to stdout/stderr, reads env through `--env-file`, and shuts down gracefully on `SIGINT`/`SIGTERM`.
+  - The operator (the user) deploys. Claude writes the deployment files and instructions but never deploys.
+  - **Service account:** a dedicated, unprivileged local account on the VM, **`octoroster`**, runs the server under either process manager and owns all app files. Its primary group is also **`octoroster`**, with **GID = UID** (an operator-chosen `<id>`). It has no login shell. The group is created first so the GID is guaranteed; `groupadd` fails loudly if the GID is taken, where `useradd --user-group` would silently pick another:
+    ```sh
+    sudo groupadd --gid <id> octoroster
+    sudo useradd --uid <id> --gid octoroster --create-home --home-dir /home/octoroster --shell /usr/sbin/nologin octoroster
+    id octoroster   # uid=<id>(octoroster) gid=<id>(octoroster) groups=<id>(octoroster)
+    ```
+  - **App location:** `/home/octoroster/octoroster`, a `git clone` of the repo (`origin`: `github.com/clusterhack/octoroster`). If the repo is private, the `octoroster` account uses a read-only deploy key. Deploying means running `git pull && npm ci && npm run build` as `octoroster` (`sudo -u octoroster ...`), then restarting through the chosen process manager.
+  - **Paths that follow from this:** `.env` at `/home/octoroster/octoroster/.env` (gitignored, so `git pull` never touches it); PM2 state in `/home/octoroster/.pm2`.
+  - **Development and testing:** Manjaro, with Node installed per user through nvm (`nvm use` reads `.nvmrc`). Nothing may depend on an nvm path; scripts call `node` and `npm` from `PATH`.
 - **Language:** TypeScript (`strict: true`), ESM output.
 - **Package manager:** npm, with `package-lock.json` committed.
 - **Runtime dependencies (the whole list; anything else is ask-first):**
@@ -48,11 +62,11 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
   - `mongodb`: official driver; no ODM
 - **Built in, no dependency:** OAuth 1.0a signature checking (`node:crypto`), GitHub OAuth (global `fetch`), signed tokens (HMAC-SHA256), env loading (`node --env-file`).
 - **Dev dependencies:** `typescript`, `tsx` (dev runner), `vitest`, `mongodb-memory-server` (DB tests), `eslint` + `typescript-eslint`, `prettier`, `@types/node`.
-- **Database:** MongoDB. Production instance is supplied by the operator through `MONGODB_URI`.
+- **Database:** MongoDB **8.x** (dev and production machines run different 8.x minor versions). The code may only use features available in **8.0**. Connection and credentials come only from `MONGODB_URI` (see Database access).
 
 ## Commands
 
-```
+```text
 Install:     npm ci
 Dev server:  npm run dev          # tsx watch --env-file=.env src/server.ts
 Build:       npm run build        # tsc -p tsconfig.build.json → dist/
@@ -68,20 +82,32 @@ Format:      npm run format       # prettier --write .
 **Configuration (env, checked at startup; the process exits with a clear error if anything is missing or malformed):**
 
 | Var | Purpose |
-|---|---|
+| --- | --- |
 | `PORT` | Defaults to `4000` |
 | `PUBLIC_BASE_URL` | `https://octoroster.do.clusterhack.net`. Used to rebuild the signed launch URL and the GitHub callback URL. |
-| `MONGODB_URI` | Mongo connection string, including the database name |
+| `MONGODB_URI` | Mongo connection string, including the database name and credentials. **Secret** (contains the password). |
 | `LTI_CONSUMER_KEY` / `LTI_SHARED_SECRET` | The single shared LTI 1.1 credential pair |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | OAuth App credentials |
 | `TOKEN_SECRET` | 32+ random bytes (base64) for signing link tokens |
 
 `.env.example` lists every var with placeholders. `.env` is gitignored.
 
+### Database access
+
+| Environment | MongoDB | Credentials (`MONGODB_URI`) |
+| --- | --- | --- |
+| **Production** | `mongodb-org` apt package on the **same VM** (service `mongod`, config `/etc/mongod.conf`), listening on `127.0.0.1` only, with **access control turned on** (`security.authorization: enabled`) | A dedicated `octoroster` user with only **`readWrite` on the `octoroster` database** (no admin or cluster roles; `readWrite` is enough to create the indexes at startup). Password login (SCRAM-SHA-256), password URL-encoded: `mongodb://octoroster:<password>@127.0.0.1:27017/octoroster?authSource=octoroster`. TLS isn't needed because the connection never leaves the VM. |
+| **Development** | Local MongoDB 8 | Whatever it accepts, usually `mongodb://127.0.0.1:27017/octoroster_dev` with no login. |
+| **Tests** | `mongodb-memory-server` | None (the in-memory server runs without access control). |
+
+- The production `.env` lives only on the VM at `/home/octoroster/octoroster/.env`, owned by `octoroster:octoroster` with permissions `600`.
+- The app never handles MongoDB admin credentials. The operator creates users by hand with `mongosh`, following the README.
+- If MongoDB rejects the credentials at startup, the process exits with a clear "MongoDB authentication failed" message that doesn't contain the URI.
+
 ## Routes
 
 | Method & path | Purpose |
-|---|---|
+| --- | --- |
 | `GET /lti/config.xml` | Canvas LTI 1.1 XML config: launch URL, privacy `public`, course navigation placement |
 | `POST /lti/launch` | Checks the OAuth 1.0a signature, timestamp and nonce. Upserts user, course and enrollment. Renders the launch page. |
 | `GET /github/start?t=<token>` | Checks the token. Refuses if the user is already linked. Creates an `oauthStates` doc and redirects to GitHub authorize. |
@@ -119,14 +145,15 @@ Profile fields (`name`, `givenName`, `familyName`, `email`, `sourcedId`, and the
 
 ## Project Structure
 
-```
+```text
 src/
   server.ts            → entry point: load config, connect Mongo, ensure indexes, listen
   app.ts               → buildApp(deps): Fastify instance (no listen), used by tests
   config.ts            → env parsing and validation
   lti/
     oauth1.ts          → signature base string + HMAC-SHA1 verification (pure)
-    launch.ts          → POST /lti/launch route + param extraction
+    params.ts          → launch params → validated user/course/enrollment fields (pure)
+    launch.ts          → POST /lti/launch route
     configXml.ts       → GET /lti/config.xml
   github/
     oauth.ts           → authorize URL, code exchange, fetch /user (injectable fetch)
@@ -139,9 +166,12 @@ src/
     html.ts            → auto-escaping `html` tagged template
   views/               → page renderers (launch, linked, error, callback result)
     theme.css          → Rutgers Canvas-matched custom properties + base styles (inlined into each page by the layout, so no static-file route or dependency is needed)
-test/                  → mirrors src/, plus test/fixtures (captured/synthetic LTI launches)
+test/                  → mirrors src/, plus test/helpers (Mongo harness, LTI launch signer) and test/fixtures
+scripts/
+  dev-launch.ts        → prints a signed, auto-submitting LTI launch form for local manual testing
 deploy/
-  octoroster.service   → systemd unit
+  octoroster.service   → systemd unit (option A)
+  ecosystem.config.cjs → PM2 app config (option B; .cjs because the package is ESM)
   nginx.conf.example   → reverse proxy to :4000
 docs/
   DESIGN.md            → background design (existing)
@@ -203,12 +233,13 @@ export function verifySignature({ method, url, params, consumerSecret }: VerifyI
   - Adding or upgrading any runtime dependency, and adding dev dependencies beyond those listed.
   - Changing the data model or indexes, or routes Canvas or GitHub know about (launch URL, callback URL).
   - Any write to GitHub, Classroom50, or Canvas APIs.
-  - Committing, pushing, or deploying.
+  - Committing or pushing.
 - **Never**
+  - Run deploy commands or connect to the VM. The operator deploys; Claude only supplies files and instructions.
   - Commit secrets or `.env`.
   - Request GitHub OAuth scopes.
   - Add any code path that overwrites or clears an existing `github` link (V1 locking).
-  - Log consumer secrets, OAuth signatures, link tokens, GitHub codes or access tokens.
+  - Log consumer secrets, OAuth signatures, link tokens, GitHub codes or access tokens, or `MONGODB_URI` (including in config-validation and connection-error messages).
   - Disable signature checking, including in dev. Tests use properly signed fixtures.
   - Show the attempting user who owns a conflicting GitHub account, or delete `linkConflicts` records.
 
@@ -225,10 +256,10 @@ export function verifySignature({ method, url, params, consumerSecret }: VerifyI
 9. Tokens older than 10 minutes and reused or unknown OAuth `state` values are rejected.
 10. When user B completes GitHub sign-in with an account already linked to user A on the same platform, B stays unlinked and A's link is unchanged. Exactly one `linkConflicts` record is created with B, A, the GitHub id and login, B's course, and a timestamp. B sees a message saying the account is already in use and the attempt has been recorded for course staff, without A's identity.
 11. No cookies are needed anywhere in the launch → link → status flow (it works in Safari with third-party cookies blocked).
-12. The server starts on port 4000 behind the Nginx config in `deploy/` and `GET /healthz` returns `200`. Startup fails fast when env vars are missing or invalid.
+12. The server starts on port 4000 behind the Nginx config in `deploy/`, under **either** systemd **or** PM2, and survives a VM reboot under either. `GET /healthz` returns `200`, and a `SIGTERM` stops it cleanly (in-flight requests finish, Mongo connection closes). Startup fails fast when env vars are missing or invalid, or when MongoDB rejects the credentials, and the error output never contains `MONGODB_URI` or the password.
 13. Every page uses the shared theme. In the Rutgers Canvas sandbox, colors, typography and buttons look like the surrounding Canvas UI, with no clashing styles (checked by eye during the manual test, so this one is subjective).
 14. All automated tests pass and the coverage targets above are met. The manual Canvas check in Testing Strategy passes.
-15. The README documents install for instructors, operator setup (env, GitHub OAuth App, systemd/Nginx), the `mongosh` command for unlocking a user's GitHub link, and the `mongosh` query that lists a course's link conflicts.
+15. The README documents install for instructors, operator setup (env, GitHub OAuth App, Nginx, both process-manager options (systemd or PM2), and MongoDB: turning on access control and creating the `octoroster` user), the `mongosh` command for unlocking a user's GitHub link, and the `mongosh` query that lists a course's link conflicts.
 
 ## Out of Scope (Deferred)
 
