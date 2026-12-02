@@ -13,12 +13,14 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** Set up the npm/TypeScript project with exactly the dependencies the spec lists, plus the lint, format and test tooling and every npm script from the spec's Commands section.
 
 **Acceptance criteria:**
-- [ ] `package.json` has the spec's runtime dependencies (`fastify`, `@fastify/formbody`, `mongodb`) and dev dependencies, the scripts `dev`, `build`, `start`, `test`, `test:watch`, `test:coverage`, `typecheck`, `lint` and `format`, `"type": "module"`, and `engines.node` `>=26`. `.nvmrc` contains `26`.
-- [ ] `tsconfig.json` is `strict`, targets ESM, and covers `src/`, `test/` and `scripts/`. `tsconfig.build.json` emits only `src/` to `dist/`. `.prettierrc.json` sets `"tabWidth": 2`. `eslint.config.js` uses `typescript-eslint` recommended-type-checked.
-- [ ] `.env.example` lists every env var from the spec with placeholders.
+- [x] `package.json` has the spec's runtime dependencies (`fastify`, `@fastify/formbody`, `mongodb`) and dev dependencies, the scripts `dev`, `build`, `start`, `test`, `test:watch`, `test:coverage`, `typecheck`, `lint` and `format`, `"type": "module"`, and `engines.node` `>=26`. `.nvmrc` contains `26`.
+- [x] `tsconfig.json` is `strict`, targets ESM, and covers `src/`, `test/` and `scripts/`. `tsconfig.build.json` emits only `src/` to `dist/`. `.prettierrc.json` sets `"tabWidth": 2`. `eslint.config.js` uses `typescript-eslint` recommended-type-checked.
+- [x] `.env.example` lists every env var from the spec with placeholders.
 
 **Verification:**
-- [ ] `npm ci && npm run typecheck && npm run lint && npm test` succeeds (Vitest is allowed to pass with no tests).
+- [x] `npm ci && npm run typecheck && npm run lint && npm test` succeeds (Vitest is allowed to pass with no tests).
+
+**Done (2026-12-02).** Notes: `mongodb-memory-server` is installed in Task 3 instead (its install script downloads MongoDB, which belongs with the Task 3 binary decision). Added `@vitest/coverage-v8` (needed by `test:coverage`) and `.prettierignore` (Markdown and hand-maintained config). `esbuild` install script denied in `allowScripts`. `npm run build` fails until `src/` exists (Task 3).
 
 **Dependencies:** None
 **Files:** `package.json`, `package-lock.json`, `tsconfig.json`, `tsconfig.build.json`, `.prettierrc.json`, `eslint.config.js`, `vitest.config.ts`, `.nvmrc`, `.env.example` (all config; no `src/` yet)
@@ -54,7 +56,7 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 - [ ] Manual: `npm run build && npm start` with a local Mongo; `curl localhost:4000/healthz` → 200
 
 **Dependencies:** Task 2
-**Files:** `src/db/client.ts`, `src/app.ts`, `src/server.ts`, `test/helpers/db.ts`, `test/app.test.ts` (+ `vitest.config.ts` env)
+**Files:** `src/db/client.ts`, `src/app.ts`, `src/server.ts`, `test/helpers/db.ts`, `test/app.test.ts` (+ `vitest.config.ts` env; `npm install -D mongodb-memory-server`, plus an `allowScripts` decision for its postinstall)
 **Scope:** M
 
 ### Task 4: `html` tagged template and signed tokens

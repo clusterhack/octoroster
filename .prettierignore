@@ -1,0 +1,8 @@
+# Markdown is linted by markdownlint (.markdownlint.yaml), whose heading
+# spacing rules conflict with Prettier's Markdown formatting.
+*.md
+package-lock.json
+
+# Editor/tool config maintained by hand (keeps YAML's two-space inline-comment style).
+.markdownlint.yaml
+.vscode/
