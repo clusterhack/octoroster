@@ -1,0 +1,254 @@
+# Spec: Octoroster — V1
+
+Status: proposed (awaiting approval)
+Background: [DESIGN.md](DESIGN.md). This spec settles the TODOs there for V1.
+
+## Objective
+
+Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's GitHub account next to their Canvas identity and course enrollment. Course rosters for [Classroom50](https://github.com/foundation50/classroom50) can later be built from these records. V2 exports them as CSV; for now an operator pulls them from the database.
+
+**Users**
+- **Instructors** add the tool to their own Canvas course, with no Canvas admin involved.
+- **Students** (and instructors) open the tool from the course, link their GitHub account once, and see what's recorded.
+- **The operator** (the course staff running the deployment) hands out LTI credentials, runs the server, and handles exceptions such as unlocking a link by hand.
+
+**User stories**
+1. As an instructor, I can install Octoroster in my course with a consumer key, a shared secret and a config URL.
+2. As a course member, when I open Octoroster I see my name, the course, my role, and my linked GitHub account if I have one.
+3. As a course member without a link, I click "Proceed to GitHub", sign in with GitHub in a new tab, and my GitHub account gets recorded.
+4. As a course member with a link, I can't change it myself. The page tells me to contact course staff.
+5. As a course member, I can't link a GitHub account that someone else already linked. The attempt is refused and recorded for course staff to review.
+6. As the operator, I can find which GitHub account belongs to which Canvas user in which course, with which role, by querying MongoDB. I can also list recorded link conflicts for a course.
+
+## Key decisions
+
+| Topic | Decision |
+|---|---|
+| LTI version | **LTI 1.1** basic launch, verified with OAuth 1.0a HMAC-SHA1. Instructors install it themselves with a consumer key and secret. (LTI 1.3 is out of scope for V1; see Deferred.) |
+| Canvas install | We serve an XML config at `/lti/config.xml` for Canvas's "By URL" install. Privacy level is `public`, so names and emails come through. Placement is course navigation. |
+| Credentials | **One shared consumer key/secret** for the whole deployment, set in env. The operator gives it to any instructor who asks. Records are still kept apart per Canvas instance by `tool_consumer_instance_guid`. |
+| Shared GitHub accounts | **Not allowed.** A GitHub account (by numeric `id`) can be linked to at most one LMS user per platform, enforced by a unique index. When a different user tries to link an account that's already taken, the link is refused and a **link-conflict record** is stored for instructors to review. The person attempting the link isn't told who owns the account. |
+| GitHub | A GitHub **OAuth App** that requests **no scopes**. We call `GET /user` once and then **throw the access token away**. We store the numeric `id` and the `login` (logins can be renamed; ids can't). |
+| Relinking | **Locked once linked.** No V1 code path can replace an existing link. The operator unlocks a link by hand with a `mongosh` command documented in the README. The reason: Classroom50 rosters are updated by hand today, so a silent relink would leave them out of sync. |
+| Iframe constraints | Canvas shows the tool in an iframe. GitHub can't be framed, and browsers block third-party cookies. So the launch page **needs no cookies**. "Proceed to GitHub" opens a **new tab** at a URL carrying a short-lived **signed token** that identifies the user and the course they launched from. GitHub OAuth `state` is stored server-side. After linking, a "Check status" button in the iframe calls a status endpoint with the same token. |
+| User identity | Users are **keyed by Canvas login id** (at Rutgers, the **NetID**, `custom_canvas_user_login_id`), together with the Canvas instance. The LTI `user_id` and the numeric Canvas user id are **required as well**, and each is unique. A launch missing any of the three is rejected. |
+| Multi-tenancy | Records are scoped by `tool_consumer_instance_guid`. Any Canvas instance works; Rutgers is the one we test against. |
+| Rendering | Server-rendered HTML through a small auto-escaping `html` tagged-template helper. No client framework. The only browser script is the status check. |
+| Look and feel (minor) | Pages should **look as much like the Rutgers Canvas instance (`rutgers.instructure.com`) as is practical**, so the tool feels native inside the Canvas frame. That means Canvas-style typography, spacing, buttons and links, with the Rutgers theme colors as brand colors. One hand-written stylesheet defines the colors and fonts as CSS custom properties (`--brand-primary`, `--link-color`, `--text-color`, `--font-family`, ...). The exact values are copied from the Rutgers Canvas theme during implementation and noted in the stylesheet with where they came from. No CSS framework, and no fonts or stylesheets loaded from third-party CDNs: the font stack names Canvas's font first and falls back to system fonts. |
+| Roster export | **Deferred to V2.** |
+
+## Tech Stack
+
+- **Runtime:** current Node.js LTS, pinned through `engines` and `.nvmrc`. Deployed on an Ubuntu VM.
+- **Language:** TypeScript (`strict: true`), ESM output.
+- **Package manager:** npm, with `package-lock.json` committed.
+- **Runtime dependencies (the whole list; anything else is ask-first):**
+  - `fastify`: HTTP server with typed routes and JSON-schema validation
+  - `@fastify/formbody`: parses `application/x-www-form-urlencoded` LTI POSTs
+  - `mongodb`: official driver; no ODM
+- **Built in, no dependency:** OAuth 1.0a signature checking (`node:crypto`), GitHub OAuth (global `fetch`), signed tokens (HMAC-SHA256), env loading (`node --env-file`).
+- **Dev dependencies:** `typescript`, `tsx` (dev runner), `vitest`, `mongodb-memory-server` (DB tests), `eslint` + `typescript-eslint`, `prettier`, `@types/node`.
+- **Database:** MongoDB. Production instance is supplied by the operator through `MONGODB_URI`.
+
+## Commands
+
+```
+Install:     npm ci
+Dev server:  npm run dev          # tsx watch --env-file=.env src/server.ts
+Build:       npm run build        # tsc -p tsconfig.build.json → dist/
+Start:       npm start            # node --env-file=.env dist/server.js  (listens on :4000)
+Test:        npm test             # vitest run
+Test watch:  npm run test:watch   # vitest
+Coverage:    npm run test:coverage  # vitest run --coverage
+Typecheck:   npm run typecheck    # tsc --noEmit
+Lint:        npm run lint         # eslint . && prettier --check .
+Format:      npm run format       # prettier --write .
+```
+
+**Configuration (env, checked at startup; the process exits with a clear error if anything is missing or malformed):**
+
+| Var | Purpose |
+|---|---|
+| `PORT` | Defaults to `4000` |
+| `PUBLIC_BASE_URL` | `https://octoroster.do.clusterhack.net`. Used to rebuild the signed launch URL and the GitHub callback URL. |
+| `MONGODB_URI` | Mongo connection string, including the database name |
+| `LTI_CONSUMER_KEY` / `LTI_SHARED_SECRET` | The single shared LTI 1.1 credential pair |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | OAuth App credentials |
+| `TOKEN_SECRET` | 32+ random bytes (base64) for signing link tokens |
+
+`.env.example` lists every var with placeholders. `.env` is gitignored.
+
+## Routes
+
+| Method & path | Purpose |
+|---|---|
+| `GET /lti/config.xml` | Canvas LTI 1.1 XML config: launch URL, privacy `public`, course navigation placement |
+| `POST /lti/launch` | Checks the OAuth 1.0a signature, timestamp and nonce. Upserts user, course and enrollment. Renders the launch page. |
+| `GET /github/start?t=<token>` | Checks the token. Refuses if the user is already linked. Creates an `oauthStates` doc and redirects to GitHub authorize. |
+| `GET /github/callback?code&state` | Checks and consumes the state, exchanges the code, and calls `GET /user`. It writes the link **only if this user has no link and no other user on the platform owns that GitHub `id`**. If another user owns it, it inserts a `linkConflicts` record and refuses. Then it renders a success or failure page ("you can close this tab"). |
+| `GET /api/link-status?t=<token>` | Returns `{ linked: boolean, github?: { login } }` for the iframe's "Check status" button |
+| `GET /healthz` | `200` once Mongo is reachable |
+
+## Data Model (MongoDB)
+
+Collection names are camelCase, and every document has `createdAt` and `updatedAt`. In the shapes below, `field?` means the field is always present but may be `null`. `github?` is the exception: it's **absent** until the user links an account, which keeps the `$exists` check and the partial unique index simple.
+
+- **`users`**: `{ _id, platformGuid, canvasLoginId, ltiUserId, canvasUserId, name?, givenName?, familyName?, email?, sourcedId?, github?: { id: number, login: string, linkedAt: Date } }`
+  - **Key:** unique `(platformGuid, canvasLoginId)`. Launches look users up by this and upsert on it.
+  - Also unique: `(platformGuid, ltiUserId)` and `(platformGuid, canvasUserId)`. These catch identity mismatches (see below).
+  - unique partial `(platformGuid, github.id)` (no shared GitHub accounts)
+  - `canvasLoginId` and `ltiUserId` are strings and `canvasUserId` is a string of digits, stored exactly as Canvas sends them.
+- **`courses`**: `{ _id, platformGuid, contextId, canvasCourseId?, title?, label? }`
+  - unique `(platformGuid, contextId)`
+- **`enrollments`**: `{ _id, userId, courseId, roles: string[], lastLaunchAt }`
+  - unique `(userId, courseId)`. Roles come from the LTI `roles` param (plus Canvas `ext_roles`) and are refreshed on every launch.
+- **`ltiNonces`**: `{ consumerKey, nonce, createdAt }`. Unique `(consumerKey, nonce)`, TTL of 10 minutes.
+- **`oauthStates`**: `{ state, userId, courseId, createdAt }`. Unique `state`, TTL of 10 minutes, single use (deleted on callback).
+- **`linkConflicts`**: `{ _id, platformGuid, github: { id, login }, attemptedByUserId, attemptedFromCourseId, existingUserId, attemptedAt, reviewedAt?, reviewedBy?, note? }`
+  - index `(attemptedFromCourseId, attemptedAt)`; index `(existingUserId)`
+  - Append-only in V1. The `reviewed*` fields are reserved for the instructor review UI, which is deferred.
+  - An instructor of course C cares about conflicts where `attemptedFromCourseId = C`, or where the existing owner is enrolled in C (a join through `enrollments`). The README documents a `mongosh` query for both.
+
+When `platformGuid` is missing from a launch we fall back to the consumer key.
+
+**Required identity fields:** `custom_canvas_user_login_id`, `user_id` and `custom_canvas_user_id` must all be present and non-empty, or the launch is rejected (`400`, nothing written) with the message "Octoroster could not read your Canvas login. Ask your instructor to check that the tool is installed with privacy level Public."
+
+**Identity mismatch:** a launch can match an existing user on login id but carry a different `user_id` or `canvasUserId`, or match on `user_id` or `canvasUserId` but carry a different login id (for example after a NetID rename). The unique indexes reject it. The launch fails (`409`, nothing written) with a "contact course staff" message, and the mismatch is logged with the three ids for the operator to resolve by hand. Identities are never merged or re-keyed automatically.
+
+Profile fields (`name`, `givenName`, `familyName`, `email`, `sourcedId`, and the course `title` and `label`) are stored as **`null` when the launch doesn't include them**. A missing profile field is never an error, and the launch page shows a placeholder in its place. Profile fields are overwritten on every launch (the newest value wins, so a later launch that has a value fills in an earlier `null`). The `github` field is written only through a conditional update, `{ github: { $exists: false } }`. If the unique `(platformGuid, github.id)` index rejects that update with a duplicate-key error, the attempt counts as a conflict. That covers both the case where the account was already taken and two users racing to link the same account. A user linking a GitHub account that's already linked **to themselves** isn't a conflict; it's handled as "already linked".
+
+## Project Structure
+
+```
+src/
+  server.ts            → entry point: load config, connect Mongo, ensure indexes, listen
+  app.ts               → buildApp(deps): Fastify instance (no listen), used by tests
+  config.ts            → env parsing and validation
+  lti/
+    oauth1.ts          → signature base string + HMAC-SHA1 verification (pure)
+    launch.ts          → POST /lti/launch route + param extraction
+    configXml.ts       → GET /lti/config.xml
+  github/
+    oauth.ts           → authorize URL, code exchange, fetch /user (injectable fetch)
+    routes.ts          → /github/start, /github/callback, /api/link-status
+  db/
+    client.ts          → MongoClient setup, ensureIndexes()
+    users.ts, courses.ts, enrollments.ts, nonces.ts, oauthStates.ts, linkConflicts.ts
+  lib/
+    token.ts           → sign/verify short-lived HMAC tokens
+    html.ts            → auto-escaping `html` tagged template
+  views/               → page renderers (launch, linked, error, callback result)
+    theme.css          → Rutgers Canvas-matched custom properties + base styles (inlined into each page by the layout, so no static-file route or dependency is needed)
+test/                  → mirrors src/, plus test/fixtures (captured/synthetic LTI launches)
+deploy/
+  octoroster.service   → systemd unit
+  nginx.conf.example   → reverse proxy to :4000
+docs/
+  DESIGN.md            → background design (existing)
+  SPEC.md              → this file
+  SPEC-<change>.md     → future delta specs
+  plan.md, todo.md     → implementation plan and task list (spec-driven workflow)
+  (all spec-driven-development docs live in docs/, not the repo root or tasks/)
+```
+
+## Code Style
+
+- **2-space indentation everywhere** (TS, JSON, YAML, HTML/XML, CSS, Markdown); never 4 spaces or tabs. `.editorconfig` declares it, and `.prettierrc.json` sets `"tabWidth": 2` explicitly rather than relying on the default.
+- Otherwise Prettier defaults (double quotes, trailing commas) and `typescript-eslint` recommended-type-checked.
+- `camelCase` for values and functions, `PascalCase` for types, `kebab-case` nowhere in `src/`. Named exports only, no classes unless they hold state.
+- Pure logic (signature checks, tokens, param mapping) stays separate from I/O so it can be unit tested. Routes take their dependencies (db, fetch, clock) through `buildApp(deps)`.
+- Errors that reach the user render a plain error page with no stack trace. Details are logged with Fastify's logger (pino); secrets, tokens and signatures are never logged.
+
+```ts
+// src/lti/oauth1.ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export interface VerifyInput {
+  method: "POST";
+  url: string; // rebuilt from PUBLIC_BASE_URL, never from request headers
+  params: Record<string, string>;
+  consumerSecret: string;
+}
+
+export function verifySignature({ method, url, params, consumerSecret }: VerifyInput): boolean {
+  const { oauth_signature: given, ...rest } = params;
+  if (!given) return false;
+  const expected = createHmac("sha1", `${rfc3986(consumerSecret)}&`)
+    .update(baseString(method, url, rest))
+    .digest();
+  const actual = Buffer.from(given, "base64");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+```
+
+## Testing Strategy
+
+- **Framework:** Vitest. Tests live in `test/` and mirror `src/` (`test/lti/oauth1.test.ts`).
+- **Unit (pure):** OAuth 1.0a base string and signature (checked against published OAuth 1.0a/LTI test vectors plus our own signed fixtures), token sign/verify/expiry, LTI param → record mapping (including rejecting launches without the required ids, and `null` for missing profile fields), HTML escaping, config validation.
+- **Integration:** `buildApp()` with `app.inject()`, against `mongodb-memory-server`, with GitHub `fetch` stubbed. This covers the full launch → start → callback → status flow, nonce replay, an expired timestamp, a bad signature, an already-linked refusal, two concurrent callbacks for the same user (only one wins), a second user claiming an already-linked GitHub account (refused, with one conflict recorded), and two users racing to link the same GitHub account (one link, one conflict), a launch missing a required id (400), and an identity mismatch (409, nothing written).
+- **Manual (before calling V1 done):** install in a Rutgers Canvas sandbox course and link GitHub as a test student and as an instructor, in Chrome and Safari. Visually compare each page with the surrounding Canvas UI.
+- **Coverage:** at least 90% lines on `src/lti/**`, `src/lib/**`, `src/github/**`; at least 80% overall.
+- Write each test before or alongside the code it covers. A failing test is never deleted or skipped without approval.
+
+## Boundaries
+
+- **Always**
+  - Check the OAuth signature, timestamp (±5 min) and nonce before reading or writing any data from a launch.
+  - Build the signed URL from `PUBLIC_BASE_URL`, never from `Host` or `X-Forwarded-*`.
+  - Escape all interpolated HTML (go through `html.ts`, never string concatenation).
+  - Throw away GitHub access tokens right after `GET /user`.
+  - Run `npm run typecheck && npm run lint && npm test` before every commit.
+  - Update this spec before implementing anything that departs from it.
+- **Ask first**
+  - Adding or upgrading any runtime dependency, and adding dev dependencies beyond those listed.
+  - Changing the data model or indexes, or routes Canvas or GitHub know about (launch URL, callback URL).
+  - Any write to GitHub, Classroom50, or Canvas APIs.
+  - Committing, pushing, or deploying.
+- **Never**
+  - Commit secrets or `.env`.
+  - Request GitHub OAuth scopes.
+  - Add any code path that overwrites or clears an existing `github` link (V1 locking).
+  - Log consumer secrets, OAuth signatures, link tokens, GitHub codes or access tokens.
+  - Disable signature checking, including in dev. Tests use properly signed fixtures.
+  - Show the attempting user who owns a conflicting GitHub account, or delete `linkConflicts` records.
+
+## Success Criteria
+
+1. `GET /lti/config.xml` returns valid XML that Canvas accepts with "By URL" install, and the tool appears in course navigation.
+2. A correctly signed launch returns `200` and shows the user's name, course title, role(s), and either their GitHub login or a "Proceed to GitHub" button.
+3. A launch with a bad signature, an unknown consumer key, a timestamp more than 5 min off, or a reused nonce returns `401` and writes nothing.
+4. After the first valid launch, exactly one `users` (keyed by Canvas login id), one `courses` and one `enrollments` doc exist for that user and course. Repeat launches update them (roles, profile fields, `lastLaunchAt`) and never duplicate.
+5. A launch missing the Canvas login id, LTI `user_id` or Canvas user id returns `400` and writes nothing. A launch whose ids clash with an existing user's (same login id with a different `user_id` or Canvas id, or the reverse) returns `409`, writes nothing, and leaves a log entry.
+6. "Proceed to GitHub" opens a new tab. Completing GitHub sign-in stores `github.id`, `github.login` and `linkedAt` on the user, and the tab shows a success message.
+7. In the iframe, "Check status" shows the linked login without a relaunch.
+8. A user who already has a link sees it on launch with no "Proceed" button. Hitting `/github/start` or completing a callback for that user leaves the stored link unchanged and shows a "contact course staff" message.
+9. Tokens older than 10 minutes and reused or unknown OAuth `state` values are rejected.
+10. When user B completes GitHub sign-in with an account already linked to user A on the same platform, B stays unlinked and A's link is unchanged. Exactly one `linkConflicts` record is created with B, A, the GitHub id and login, B's course, and a timestamp. B sees a message saying the account is already in use and the attempt has been recorded for course staff, without A's identity.
+11. No cookies are needed anywhere in the launch → link → status flow (it works in Safari with third-party cookies blocked).
+12. The server starts on port 4000 behind the Nginx config in `deploy/` and `GET /healthz` returns `200`. Startup fails fast when env vars are missing or invalid.
+13. Every page uses the shared theme. In the Rutgers Canvas sandbox, colors, typography and buttons look like the surrounding Canvas UI, with no clashing styles (checked by eye during the manual test, so this one is subjective).
+14. All automated tests pass and the coverage targets above are met. The manual Canvas check in Testing Strategy passes.
+15. The README documents install for instructors, operator setup (env, GitHub OAuth App, systemd/Nginx), the `mongosh` command for unlocking a user's GitHub link, and the `mongosh` query that lists a course's link conflicts.
+
+## Out of Scope (Deferred)
+
+- **V2: roster CSV export** for instructors, in Classroom50's expected format (its own delta spec).
+- **V3: direct Classroom50 integration:** Octoroster updates Classroom50 rosters itself, which in turn allows self-service relinking that propagates.
+- Instructor or admin UI for viewing rosters, **reviewing link conflicts** (marking them reviewed, adding notes), or unlocking links. V1 records conflicts, and review happens through manual DB queries. The review UI is a natural fit for V2, next to the roster export.
+- Notifying instructors (email or Canvas) when a conflict happens.
+- LTI 1.3 / LTI Advantage (needs a Canvas admin Developer Key, which goes against self-install).
+- Grade passback, Names & Roles roster sync, and other LMSs (other LTI 1.1 platforms may work but are untested).
+- Deployment automation and CI pipelines.
+- Dynamic theming: reading the theme of whichever Canvas instance launched the tool (for example through Canvas's brand-config launch variables) instead of hard-coding Rutgers values.
+- Automatic handling of NetID renames or other identity changes (re-keying or merging user records). V1 rejects the mismatch and the operator fixes it by hand.
+- **Future consideration: data retention.** V1 keeps all records indefinitely. We know of no FERPA retention requirement, but a later version should look at retention and deletion policy (for example purging at the end of term, or deleting on request) and confirm it with Rutgers.
+
+## Open Questions
+
+None open.
+
+**Resolved (2026-12-01):**
+- One shared LTI consumer key/secret.
+- Shared GitHub accounts are refused and recorded in `linkConflicts`. Instructors review conflicts in V1 with a `mongosh` query.
+- Rutgers Canvas allows privacy level `public` (names and emails). Any profile field that's missing anyway is stored as `null`.
+- Data retention: no known requirement. Logged as a future consideration under Out of Scope.
