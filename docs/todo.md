@@ -68,11 +68,13 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** `lib/html.ts` provides an auto-escaping `html` tagged template (with nested `html` fragments marked safe, so they aren't escaped twice). `lib/token.ts` provides `sign(payload, ttl)` and `verify(token)` using HMAC-SHA256 with a timestamp, for `{ userId, courseId }`.
 
 **Acceptance criteria:**
-- [ ] Interpolated strings have `& < > " '` escaped. Arrays of fragments join correctly. Only a value produced by `html` itself (no raw-string escape hatch) skips escaping.
-- [ ] Tokens are URL-safe. `verify` rejects a tampered payload, a tampered signature, a different secret, and a token past its TTL (10 min, with an injectable clock). Signatures are compared in constant time.
+- [x] Interpolated strings have `& < > " '` escaped. Arrays of fragments join correctly. Only a value produced by `html` itself (no raw-string escape hatch) skips escaping.
+- [x] Tokens are URL-safe. `verify` rejects a tampered payload, a tampered signature, a different secret, and a token past its TTL (10 min, with an injectable clock). Signatures are compared in constant time.
 
 **Verification:**
-- [ ] `npx vitest run test/lib`
+- [x] `npx vitest run test/lib`
+
+**Done (2026-12-02).** 29 tests (10 html, 19 token). `html` tracks trusted fragments in a module-private `WeakSet` (no escape hatch, look-alikes are escaped); `null`/`undefined`/`false` render as nothing. Tokens are `base64url(JSON).base64url(HMAC-SHA256)`; `verifyToken` returns `null` on any failure, rejects tokens over 1 KB, and compares the **encoded** signature against its canonical form in constant time, because base64url decoding ignores the last character's padding bits (otherwise one token would have several valid spellings; test-first). Also set Prettier `embeddedLanguageFormatting: off`, because Prettier was reformatting markup inside `html` templates and changing their output.
 
 **Dependencies:** Task 1
 **Files:** `src/lib/html.ts`, `src/lib/token.ts`, `test/lib/html.test.ts`, `test/lib/token.test.ts`

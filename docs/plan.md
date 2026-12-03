@@ -49,7 +49,7 @@ T1 scaffold
 - [x] Task 1: Project scaffold (npm, TypeScript, ESLint/Prettier, Vitest, env example)
 - [x] Task 2: Config loading and validation
 - [x] Task 3: Mongo client, `buildApp`/server skeleton, `/healthz`, test harness, log redaction
-- [ ] Task 4: `html` tagged template and signed tokens
+- [x] Task 4: `html` tagged template and signed tokens
 - [ ] Task 5: OAuth 1.0a signature verification
 
 ### Checkpoint 1: Foundation
