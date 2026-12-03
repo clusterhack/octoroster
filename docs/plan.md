@@ -48,7 +48,7 @@ T1 scaffold
 ### Phase 1: Foundation
 - [x] Task 1: Project scaffold (npm, TypeScript, ESLint/Prettier, Vitest, env example)
 - [x] Task 2: Config loading and validation
-- [ ] Task 3: Mongo client, `buildApp`/server skeleton, `/healthz`, test harness, log redaction
+- [x] Task 3: Mongo client, `buildApp`/server skeleton, `/healthz`, test harness, log redaction
 - [ ] Task 4: `html` tagged template and signed tokens
 - [ ] Task 5: OAuth 1.0a signature verification
 

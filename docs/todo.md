@@ -48,14 +48,16 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** Set up a Mongo connection with `ensureIndexes()` (empty for now, filled in by later tasks), `buildApp(deps)` returning a Fastify instance, `server.ts` (load config, connect, ensure indexes, listen), and `GET /healthz`. Add the test helper that gives each test file a fresh database on `mongodb-memory-server`. Configure the logger so request URLs are logged **without query strings**.
 
 **Acceptance criteria:**
-- [ ] `/healthz` returns 200 when `db.command({ ping: 1 })` succeeds and 503 when it doesn't.
-- [ ] A connection or authentication failure at startup exits non-zero with a message ("MongoDB authentication failed" or "MongoDB unreachable") that contains neither the URI nor the password. The driver's error is reduced to its code and name before logging.
-- [ ] Logged request URLs leave out the query string (a test asserts that `?t=secret` doesn't appear in captured log output).
-- [ ] `test/helpers/db.ts` starts in-memory Mongo, runs `ensureIndexes()`, and tears down cleanly. The MongoDB binary is pinned to the latest 8.0.x patch and the Ubuntu 22.04 build (`MONGOMS_VERSION`, `MONGOMS_DISTRO=ubuntu-22.04`) and runs on Manjaro, or a fallback from the plan's Risks is chosen and documented.
+- [x] `/healthz` returns 200 when `db.command({ ping: 1 })` succeeds and 503 when it doesn't.
+- [x] A connection or authentication failure at startup exits non-zero with a message ("MongoDB authentication failed" or "MongoDB unreachable") that contains neither the URI nor the password. The driver's error is reduced to its code and name before logging.
+- [x] Logged request URLs leave out the query string (a test asserts that `?t=secret` doesn't appear in captured log output).
+- [x] `test/helpers/db.ts` starts in-memory Mongo, runs `ensureIndexes()`, and tears down cleanly. The MongoDB binary is pinned to the latest 8.0.x patch and the Ubuntu 22.04 build (`MONGOMS_VERSION`, `MONGOMS_DISTRO=ubuntu-22.04`) and runs on Manjaro, or a fallback from the plan's Risks is chosen and documented.
 
 **Verification:**
-- [ ] `npx vitest run test/app.test.ts`
-- [ ] Manual: `npm run build && npm start` with a local Mongo; `curl localhost:4000/healthz` → 200
+- [x] `npx vitest run test/app.test.ts`
+- [x] Manual: `npm run build && npm start` with a local Mongo; `curl localhost:4000/healthz` → 200
+
+**Done (2026-12-02).** The Ubuntu 22.04 build of MongoDB 8.0.38 (`distmod: ubuntu2204`) runs on Manjaro, so no fallback was needed. One in-memory server per test run (`test/globalSetup.ts`), with a random database per test file (`test/helpers/db.ts`). Fastify logged full URLs in two places, its default request serializer and its default 404 handler ("Route GET:<url> not found"); both are replaced, and mutation-checked. The server listens on `127.0.0.1` only. The manual check ran the built `dist/server.js` against a temporary `mongod` (8.0.38) and got `/healthz` → 200, with no query string in the log. Extra test files: `test/db/client.test.ts` and `test/server.test.ts` (the latter spawns the real server to check startup failures and `/healthz`). Known gap: Fastify's "reply already sent" warnings include the raw URL; these only fire on a programming error (a handler sending twice).
 
 **Dependencies:** Task 2
 **Files:** `src/db/client.ts`, `src/app.ts`, `src/server.ts`, `test/helpers/db.ts`, `test/app.test.ts` (+ `vitest.config.ts` env; `npm install -D mongodb-memory-server`, plus an `allowScripts` decision for its postinstall)

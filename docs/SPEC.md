@@ -62,7 +62,7 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
   - `mongodb`: official driver; no ODM
 - **Built in, no dependency:** OAuth 1.0a signature checking (`node:crypto`), GitHub OAuth (global `fetch`), signed tokens (HMAC-SHA256), env loading (`node --env-file`).
 - **Dev dependencies:** `typescript`, `tsx` (dev runner), `vitest` + `@vitest/coverage-v8` (needed by `test:coverage`), `mongodb-memory-server` (DB tests), `eslint` + `typescript-eslint`, `prettier`, `@types/node`.
-- **npm install scripts:** npm 11 blocks dependency install scripts unless they're approved. Each decision is recorded in `package.json` `allowScripts`. `esbuild` (pulled in by `tsx` and `vitest`) is denied: it works through its platform optional dependency. A new entry there needs the same approval as adding a dependency.
+- **npm install scripts:** npm 11 blocks dependency install scripts unless they're approved. Each decision is recorded in `package.json` `allowScripts`. `esbuild` (pulled in by `tsx` and `vitest`) is denied: it works through its platform optional dependency. `mongodb-memory-server` is denied, so `npm ci` (including on the VM) never downloads a MongoDB binary; tests download the pinned binary on first use and cache it in `~/.cache/mongodb-binaries`. A new entry there needs the same approval as adding a dependency.
 - **Formatting scope:** Prettier formats code and JSON. Markdown is left to markdownlint (`.markdownlint.yaml`), and hand-maintained editor and tool config (`.markdownlint.yaml`, `.vscode/`) is excluded through `.prettierignore`.
 - **Database:** MongoDB **8.x** (dev and production machines run different 8.x minor versions). The code may only use features available in **8.0**. Connection and credentials come only from `MONGODB_URI` (see Database access).
 
@@ -72,7 +72,7 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 Install:     npm ci
 Dev server:  npm run dev          # tsx watch --env-file=.env src/server.ts
 Build:       npm run build        # tsc -p tsconfig.build.json → dist/
-Start:       npm start            # node --env-file=.env dist/server.js  (listens on :4000)
+Start:       npm start            # node --env-file=.env dist/server.js  (listens on 127.0.0.1:4000 only; Nginx proxies to it)
 Test:        npm test             # vitest run
 Test watch:  npm run test:watch   # vitest
 Coverage:    npm run test:coverage  # vitest run --coverage
