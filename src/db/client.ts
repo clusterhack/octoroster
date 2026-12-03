@@ -4,8 +4,12 @@ import {
   MongoServerError,
   MongoServerSelectionError,
   type Db,
-  type IndexDescription,
 } from "mongodb";
+import type { CollectionIndexes } from "./util.js";
+import { courseIndexes } from "./courses.js";
+import { enrollmentIndexes } from "./enrollments.js";
+import { nonceIndexes } from "./nonces.js";
+import { userIndexes } from "./users.js";
 
 /**
  * A MongoDB connection failure, safe to log: the message carries only a
@@ -56,13 +60,15 @@ function describeConnectError(err: unknown): string {
 }
 
 /**
- * Index definitions per collection. Later tasks add entries here; the
- * spec's Data Model section is the source of truth.
+ * Index definitions per collection, declared next to each collection's
+ * code. The spec's Data Model section is the source of truth.
  */
-const INDEXES: ReadonlyArray<{
-  collection: string;
-  indexes: IndexDescription[];
-}> = [];
+const INDEXES: readonly CollectionIndexes[] = [
+  userIndexes,
+  courseIndexes,
+  enrollmentIndexes,
+  nonceIndexes,
+];
 
 /** Creates all indexes. Safe to run on every startup (idempotent). */
 export async function ensureIndexes(db: Db): Promise<void> {

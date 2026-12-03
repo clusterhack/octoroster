@@ -128,12 +128,14 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** DB modules and their indexes. Users are upserted by `(platformGuid, canvasLoginId)`. Duplicate-key errors on `ltiUserId` or `canvasUserId`, and an existing user whose stored ids differ, turn into a typed `IdentityMismatch`. Nonces are recorded with `insertOne`, and a duplicate means a replay.
 
 **Acceptance criteria:**
-- [ ] `ensureIndexes()` creates every index the spec lists for `users`, `courses`, `enrollments` and `ltiNonces` (TTL 10 min). A test lists the indexes and checks their keys and options.
-- [ ] Upserting the same launch twice leaves exactly one user, course and enrollment, with updated `roles`, profile fields, `lastLaunchAt` and `updatedAt` (SC 4). A later non-null profile value replaces an earlier `null`.
-- [ ] Each id clash (same NetID with a different `user_id`, same NetID with a different Canvas id, same `user_id` with a different NetID) gives `IdentityMismatch` and writes nothing. `recordNonce` returns `false` on a replay.
+- [x] `ensureIndexes()` creates every index the spec lists for `users`, `courses`, `enrollments` and `ltiNonces` (TTL 10 min). A test lists the indexes and checks their keys and options.
+- [x] Upserting the same launch twice leaves exactly one user, course and enrollment, with updated `roles`, profile fields, `lastLaunchAt` and `updatedAt` (SC 4). A later non-null profile value replaces an earlier `null`.
+- [x] Each id clash (same NetID with a different `user_id`, same NetID with a different Canvas id, same `user_id` with a different NetID) gives `IdentityMismatch` and writes nothing. `recordNonce` returns `false` on a replay.
 
 **Verification:**
-- [ ] `npx vitest run test/db`
+- [x] `npx vitest run test/db`
+
+**Done (2026-12-02).** 17 new tests (21 in `test/db`). Each data module declares its indexes; `client.ts` registers them. Optional fields (user profile, course `canvasCourseId`/`title`/`label`) keep their last known value: `util.ts` `splitNullable()` puts non-null values in `$set` and nulls in `$setOnInsert` (per user review). Users are upserted with one atomic `findOneAndUpdate` filtered on the platform plus **all three ids**, so any clash with a different user is rejected by a unique index and becomes `IdentityMismatchError` (naming the clashing id) with nothing written. `recordLaunch()` (new `src/db/launches.ts`) writes user → course → enrollment, so a mismatch stops before the course or enrollment is written. Mutation testing showed an app-level retry for concurrent first launches never ran: since 4.2 the MongoDB server itself retries a duplicate-key upsert whose filter is an equality match on the index's fields, which holds for all three upserts. The retry was removed; the concurrency tests (8 parallel launches, 8 parallel identical nonces) stay as guards and passed 5/5 runs. Extra files: `src/db/util.ts` (duplicate-key helpers) and `src/db/launches.ts`.
 
 **Dependencies:** Tasks 3, 6
 **Files:** `src/db/users.ts`, `src/db/courses.ts`, `src/db/enrollments.ts`, `src/db/nonces.ts`, `test/db/launch-persistence.test.ts` (+ index registration in `src/db/client.ts`)
