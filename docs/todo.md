@@ -181,11 +181,13 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** Serve the Canvas LTI 1.1 XML config: title, description, launch URL from `PUBLIC_BASE_URL`, `privacy_level=public`, and course navigation placement.
 
 **Acceptance criteria:**
-- [ ] Returns `application/xml` that parses as XML and contains the launch URL, `public` privacy and a `course_navigation` extension (SC 1, automated part).
-- [ ] The output is snapshot-tested, and every interpolated value is XML-escaped.
+- [x] Returns `application/xml` that parses as XML and contains the launch URL, `public` privacy and a `course_navigation` extension (SC 1, automated part).
+- [x] The output is snapshot-tested, and every interpolated value is XML-escaped.
 
 **Verification:**
-- [ ] `npx vitest run test/lti/configXml.test.ts`
+- [x] `npx vitest run test/lti/configXml.test.ts`
+
+**Done (2026-12-03).** 6 tests (183 total). Title "Octoroster"; course navigation text "GitHub Link" (per user review) and `visibility=members`, and the config declares `custom_canvas_user_login_id`, `custom_canvas_user_id` and `custom_canvas_course_id` through `$Canvas.*` variables (Canvas normally sends them at privacy `public` anyway; `params.ts` treats an unsubstituted `$Canvas…` as missing). No XML parser dependency: the test has a small well-formedness checker, mutation-checked (unclosed element, raw `&`, mismatched close tag), and the output was validated once with `xmllint`. Escaping reuses the `html` template (XML 1.0 needs the same five escapes). The XML is built once at startup. Canvas acceptance of the install is the manual half of SC 1, at Checkpoint 2 or deployment.
 
 **Dependencies:** Task 3
 **Files:** `src/lti/configXml.ts`, `test/lti/configXml.test.ts`

@@ -62,7 +62,7 @@ T1 scaffold
 - [x] Task 7: Persistence for users, courses, enrollments and nonces, with identity-mismatch detection
 - [x] Task 8: `POST /lti/launch` route and launch/error pages
 - [x] Task 9: Local dev launch script
-- [ ] Task 10: `GET /lti/config.xml`
+- [x] Task 10: `GET /lti/config.xml`
 - [ ] Task 11: Deployment artifacts (Nginx, plus systemd **or** PM2) and install README
 
 ### Checkpoint 2: Real Canvas launch (human-assisted)

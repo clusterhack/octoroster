@@ -6,6 +6,7 @@ import Fastify, {
 } from "fastify";
 import type { Db } from "mongodb";
 import type { Config } from "./config.js";
+import { registerConfigXmlRoute } from "./lti/configXml.js";
 import { registerLaunchRoute } from "./lti/launch.js";
 
 type LoggerOptions = Exclude<
@@ -71,6 +72,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     }
   });
 
+  registerConfigXmlRoute(app, deps);
   registerLaunchRoute(app, deps);
 
   return app;

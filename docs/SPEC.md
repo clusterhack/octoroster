@@ -25,7 +25,7 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 | Topic | Decision |
 | --- | --- |
 | LTI version | **LTI 1.1** basic launch, verified with OAuth 1.0a HMAC-SHA1. Instructors install it themselves with a consumer key and secret. (LTI 1.3 is out of scope for V1; see Deferred.) |
-| Canvas install | We serve an XML config at `/lti/config.xml` for Canvas's "By URL" install. Privacy level is `public`, so names and emails come through. Placement is course navigation. |
+| Canvas install | We serve an XML config at `/lti/config.xml` for Canvas's "By URL" install. Privacy level is `public`, so names and emails come through. Placement is course navigation, with the link text "GitHub Link", visible to course members only. The config also declares the three required ids as custom fields (`$Canvas.user.loginId`, `$Canvas.user.id`, `$Canvas.course.id`), so the launch doesn't depend on Canvas adding them by default. |
 | Credentials | **One shared consumer key/secret** for the whole deployment, set in env. The operator gives it to any instructor who asks. Records are still kept apart per Canvas instance by `tool_consumer_instance_guid`. |
 | Shared GitHub accounts | **Not allowed.** A GitHub account (by numeric `id`) can be linked to at most one LMS user per platform, enforced by a unique index. When a different user tries to link an account that's already taken, the link is refused and a **link-conflict record** is stored for instructors to review. The person attempting the link isn't told who owns the account. |
 | GitHub | A GitHub **OAuth App** that requests **no scopes**. We call `GET /user` once and then **throw the access token away**. We store the numeric `id` and the `login` (logins can be renamed; ids can't). |
@@ -111,7 +111,7 @@ Format:      npm run format       # prettier --write .
 
 | Method & path | Purpose |
 | --- | --- |
-| `GET /lti/config.xml` | Canvas LTI 1.1 XML config: launch URL, privacy `public`, course navigation placement |
+| `GET /lti/config.xml` | Canvas LTI 1.1 XML config (`application/xml`): launch URL from `PUBLIC_BASE_URL`, privacy `public`, custom fields for the required ids, course navigation placement (`visibility=members`) |
 | `POST /lti/launch` | Accepts only `application/x-www-form-urlencoded` bodies. Checks the consumer key, OAuth 1.0a signature, timestamp and nonce, in that order (the nonce, the only check that writes, runs last). Upserts user, course and enrollment. Renders the launch page with `Cache-Control: no-store` (it contains a link token). |
 | `GET /github/start?t=<token>` | Checks the token; if it is expired or invalid, shows a `401` page saying "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." Refuses if the user is already linked. Creates an `oauthStates` doc and redirects to GitHub authorize. |
 | `GET /github/callback?code&state` | Checks and consumes the state, exchanges the code, and calls `GET /user`. It writes the link **only if this user has no link and no other user on the platform owns that GitHub `id`**. If another user owns it, it inserts a `linkConflicts` record and refuses. Then it renders a success or failure page ("you can close this tab"). |
