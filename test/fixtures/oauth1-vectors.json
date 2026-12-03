@@ -1,0 +1,296 @@
+{
+  "generator": "test/fixtures/oauth1-vectors.py (oauthlib 4.0.1)",
+  "vectors": [
+    {
+      "name": "canvas-launch",
+      "description": "Typical Canvas LTI 1.1 launch",
+      "method": "POST",
+      "url": "https://octoroster.example.edu/lti/launch",
+      "consumerSecret": "s3cret&with=chars ~*",
+      "params": [
+        [
+          "lti_message_type",
+          "basic-lti-launch-request"
+        ],
+        [
+          "lti_version",
+          "LTI-1p0"
+        ],
+        [
+          "resource_link_id",
+          "a1b2c3d4e5f6"
+        ],
+        [
+          "context_id",
+          "4dde05e8ca1973bcca9bffc13e1548820eee93a3"
+        ],
+        [
+          "context_title",
+          "Intro to Computing (Spring 2027)"
+        ],
+        [
+          "context_label",
+          "CS 101"
+        ],
+        [
+          "user_id",
+          "535fa085f22b4655f48cd5a36a9215f64c062838"
+        ],
+        [
+          "roles",
+          "Learner"
+        ],
+        [
+          "ext_roles",
+          "urn:lti:instrole:ims/lis/Student,urn:lti:role:ims/lis/Learner"
+        ],
+        [
+          "lis_person_name_full",
+          "Test Student"
+        ],
+        [
+          "lis_person_name_given",
+          "Test"
+        ],
+        [
+          "lis_person_name_family",
+          "Student"
+        ],
+        [
+          "lis_person_contact_email_primary",
+          "test.student@example.edu"
+        ],
+        [
+          "custom_canvas_user_id",
+          "123456"
+        ],
+        [
+          "custom_canvas_user_login_id",
+          "ts123"
+        ],
+        [
+          "custom_canvas_course_id",
+          "7890"
+        ],
+        [
+          "tool_consumer_instance_guid",
+          "abcdef0123456789:canvas-lms"
+        ],
+        [
+          "launch_presentation_return_url",
+          "https://canvas.example.edu/courses/7890"
+        ],
+        [
+          "oauth_consumer_key",
+          "octoroster-test-key"
+        ],
+        [
+          "oauth_nonce",
+          "nonce0000"
+        ],
+        [
+          "oauth_signature_method",
+          "HMAC-SHA1"
+        ],
+        [
+          "oauth_timestamp",
+          "1800000000"
+        ],
+        [
+          "oauth_version",
+          "1.0"
+        ],
+        [
+          "oauth_signature",
+          "qDi3ECKzYEAEUbYwBxP857kJfnY="
+        ]
+      ],
+      "baseString": "POST&https%3A%2F%2Foctoroster.example.edu%2Flti%2Flaunch&context_id%3D4dde05e8ca1973bcca9bffc13e1548820eee93a3%26context_label%3DCS%2520101%26context_title%3DIntro%2520to%2520Computing%2520%2528Spring%25202027%2529%26custom_canvas_course_id%3D7890%26custom_canvas_user_id%3D123456%26custom_canvas_user_login_id%3Dts123%26ext_roles%3Durn%253Alti%253Ainstrole%253Aims%252Flis%252FStudent%252Curn%253Alti%253Arole%253Aims%252Flis%252FLearner%26launch_presentation_return_url%3Dhttps%253A%252F%252Fcanvas.example.edu%252Fcourses%252F7890%26lis_person_contact_email_primary%3Dtest.student%2540example.edu%26lis_person_name_family%3DStudent%26lis_person_name_full%3DTest%2520Student%26lis_person_name_given%3DTest%26lti_message_type%3Dbasic-lti-launch-request%26lti_version%3DLTI-1p0%26oauth_consumer_key%3Doctoroster-test-key%26oauth_nonce%3Dnonce0000%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1800000000%26oauth_version%3D1.0%26resource_link_id%3Da1b2c3d4e5f6%26roles%3DLearner%26tool_consumer_instance_guid%3Dabcdef0123456789%253Acanvas-lms%26user_id%3D535fa085f22b4655f48cd5a36a9215f64c062838",
+      "signature": "qDi3ECKzYEAEUbYwBxP857kJfnY="
+    },
+    {
+      "name": "unicode-and-specials",
+      "description": "Unicode, spaces, + ~ * and other reserved characters",
+      "method": "POST",
+      "url": "https://octoroster.example.edu/lti/launch",
+      "consumerSecret": "s3cret&with=chars ~*",
+      "params": [
+        [
+          "lis_person_name_full",
+          "Zoë Ångström-O'Brien"
+        ],
+        [
+          "context_title",
+          "Data & Society: 100% (A+B)*C ~ !"
+        ],
+        [
+          "empty",
+          ""
+        ],
+        [
+          "emoji",
+          "🐙 octo"
+        ],
+        [
+          "slashy",
+          "a/b?c=d#e"
+        ],
+        [
+          "oauth_consumer_key",
+          "octoroster-test-key"
+        ],
+        [
+          "oauth_nonce",
+          "nonce0001"
+        ],
+        [
+          "oauth_signature_method",
+          "HMAC-SHA1"
+        ],
+        [
+          "oauth_timestamp",
+          "1800000001"
+        ],
+        [
+          "oauth_version",
+          "1.0"
+        ],
+        [
+          "oauth_signature",
+          "bNBkehnVbXZHe7iTZCzSqj5+eaY="
+        ]
+      ],
+      "baseString": "POST&https%3A%2F%2Foctoroster.example.edu%2Flti%2Flaunch&context_title%3DData%2520%2526%2520Society%253A%2520100%2525%2520%2528A%252BB%2529%252AC%2520~%2520%2521%26emoji%3D%25F0%259F%2590%2599%2520octo%26empty%3D%26lis_person_name_full%3DZo%25C3%25AB%2520%25C3%2585ngstr%25C3%25B6m-O%2527Brien%26oauth_consumer_key%3Doctoroster-test-key%26oauth_nonce%3Dnonce0001%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1800000001%26oauth_version%3D1.0%26slashy%3Da%252Fb%253Fc%253Dd%2523e",
+      "signature": "bNBkehnVbXZHe7iTZCzSqj5+eaY="
+    },
+    {
+      "name": "repeated-keys",
+      "description": "Repeated parameter names sort by value",
+      "method": "POST",
+      "url": "https://octoroster.example.edu/lti/launch",
+      "consumerSecret": "s3cret&with=chars ~*",
+      "params": [
+        [
+          "z",
+          "2"
+        ],
+        [
+          "a",
+          "b"
+        ],
+        [
+          "z",
+          "1"
+        ],
+        [
+          "a",
+          "a"
+        ],
+        [
+          "oauth_consumer_key",
+          "octoroster-test-key"
+        ],
+        [
+          "oauth_nonce",
+          "nonce0002"
+        ],
+        [
+          "oauth_signature_method",
+          "HMAC-SHA1"
+        ],
+        [
+          "oauth_timestamp",
+          "1800000002"
+        ],
+        [
+          "oauth_version",
+          "1.0"
+        ],
+        [
+          "oauth_signature",
+          "Y6poLvdu+sEhsKxYWu34HLOls04="
+        ]
+      ],
+      "baseString": "POST&https%3A%2F%2Foctoroster.example.edu%2Flti%2Flaunch&a%3Da%26a%3Db%26oauth_consumer_key%3Doctoroster-test-key%26oauth_nonce%3Dnonce0002%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1800000002%26oauth_version%3D1.0%26z%3D1%26z%3D2",
+      "signature": "Y6poLvdu+sEhsKxYWu34HLOls04="
+    },
+    {
+      "name": "query-port-case",
+      "description": "Query parameters, explicit default port, mixed-case host",
+      "method": "POST",
+      "url": "HTTPS://Octoroster.Example.EDU:443/lti/launch?from=canvas&x=%20y",
+      "consumerSecret": "s3cret&with=chars ~*",
+      "params": [
+        [
+          "roles",
+          "Instructor"
+        ],
+        [
+          "oauth_consumer_key",
+          "octoroster-test-key"
+        ],
+        [
+          "oauth_nonce",
+          "nonce0003"
+        ],
+        [
+          "oauth_signature_method",
+          "HMAC-SHA1"
+        ],
+        [
+          "oauth_timestamp",
+          "1800000003"
+        ],
+        [
+          "oauth_version",
+          "1.0"
+        ],
+        [
+          "oauth_signature",
+          "oRkzmJSfFUKMIUhViNbXfUHbhvc="
+        ]
+      ],
+      "baseString": "POST&https%3A%2F%2Foctoroster.example.edu%2Flti%2Flaunch&from%3Dcanvas%26oauth_consumer_key%3Doctoroster-test-key%26oauth_nonce%3Dnonce0003%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1800000003%26oauth_version%3D1.0%26roles%3DInstructor%26x%3D%2520y",
+      "signature": "oRkzmJSfFUKMIUhViNbXfUHbhvc="
+    },
+    {
+      "name": "non-default-port",
+      "description": "Non-default port is kept in the base string URI",
+      "method": "POST",
+      "url": "http://localhost:4000/lti/launch",
+      "consumerSecret": "s3cret&with=chars ~*",
+      "params": [
+        [
+          "roles",
+          "Learner"
+        ],
+        [
+          "oauth_consumer_key",
+          "octoroster-test-key"
+        ],
+        [
+          "oauth_nonce",
+          "nonce0004"
+        ],
+        [
+          "oauth_signature_method",
+          "HMAC-SHA1"
+        ],
+        [
+          "oauth_timestamp",
+          "1800000004"
+        ],
+        [
+          "oauth_version",
+          "1.0"
+        ],
+        [
+          "oauth_signature",
+          "hZQpFG0fE/36TKO8of3Y34e+ULM="
+        ]
+      ],
+      "baseString": "POST&http%3A%2F%2Flocalhost%3A4000%2Flti%2Flaunch&oauth_consumer_key%3Doctoroster-test-key%26oauth_nonce%3Dnonce0004%26oauth_signature_method%3DHMAC-SHA1%26oauth_timestamp%3D1800000004%26oauth_version%3D1.0%26roles%3DLearner",
+      "signature": "hZQpFG0fE/36TKO8of3Y34e+ULM="
+    }
+  ]
+}

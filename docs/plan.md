@@ -50,12 +50,12 @@ T1 scaffold
 - [x] Task 2: Config loading and validation
 - [x] Task 3: Mongo client, `buildApp`/server skeleton, `/healthz`, test harness, log redaction
 - [x] Task 4: `html` tagged template and signed tokens
-- [ ] Task 5: OAuth 1.0a signature verification
+- [x] Task 5: OAuth 1.0a signature verification
 
 ### Checkpoint 1: Foundation
-- [ ] `npm run typecheck && npm run lint && npm test` all pass
-- [ ] `npm run build && npm start` serves `/healthz` → 200 against a local Mongo
-- [ ] Human review
+- [x] `npm run typecheck && npm run lint && npm test` all pass
+- [x] `npm run build && npm start` serves `/healthz` → 200 against a local Mongo
+- [x] Human review
 
 ### Phase 2: LTI launch slice
 - [ ] Task 6: Launch param mapping (required ids, nullable profile, roles, platform)
