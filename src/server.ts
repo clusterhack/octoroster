@@ -10,7 +10,7 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const { db } = await connectMongo(config.mongodbUri);
   await ensureIndexes(db);
-  const app = buildApp({ db });
+  const app = buildApp({ db, config });
   await app.listen({ host: HOST, port: config.port });
 }
 

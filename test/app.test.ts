@@ -2,7 +2,10 @@ import { Writable } from "node:stream";
 import type { Db } from "mongodb";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
+import { testConfig } from "./helpers/config.js";
 import { createTestDb, type TestDb } from "./helpers/db.js";
+
+const config = testConfig();
 
 /** Collects everything the app logs, one JSON line per entry. */
 function logCapture() {
@@ -28,7 +31,7 @@ describe("GET /healthz", () => {
   });
 
   it("returns 200 when MongoDB answers a ping", async () => {
-    const app = buildApp({ db: testDb.db, logger: false });
+    const app = buildApp({ db: testDb.db, config, logger: false });
     const res = await app.inject({ method: "GET", url: "/healthz" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ status: "ok" });
@@ -41,7 +44,11 @@ describe("GET /healthz", () => {
         Promise.reject(new Error("connection to 10.1.2.3:27017 closed")),
     } as unknown as Db;
     const logs = logCapture();
-    const app = buildApp({ db: brokenDb, logger: { stream: logs.stream } });
+    const app = buildApp({
+      db: brokenDb,
+      config,
+      logger: { stream: logs.stream },
+    });
     const res = await app.inject({ method: "GET", url: "/healthz" });
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual({ status: "unavailable" });
@@ -65,7 +72,11 @@ describe("request logging", () => {
 
   it("logs request paths without query strings", async () => {
     const logs = logCapture();
-    const app = buildApp({ db: testDb.db, logger: { stream: logs.stream } });
+    const app = buildApp({
+      db: testDb.db,
+      config,
+      logger: { stream: logs.stream },
+    });
     const res = await app.inject({
       method: "GET",
       url: "/healthz?t=secret-token-123&code=gh-code-456",
@@ -81,7 +92,11 @@ describe("request logging", () => {
 
   it("does not log the query string of unknown routes", async () => {
     const logs = logCapture();
-    const app = buildApp({ db: testDb.db, logger: { stream: logs.stream } });
+    const app = buildApp({
+      db: testDb.db,
+      config,
+      logger: { stream: logs.stream },
+    });
     const res = await app.inject({
       method: "GET",
       url: "/no-such-route?state=secret-state-789",

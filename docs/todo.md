@@ -146,12 +146,14 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** Wire the launch together: parse the form body, look up the consumer key, check the signature (URL from `PUBLIC_BASE_URL`), timestamp (±5 min) and nonce, map params, upsert, and render. Also add a shared page layout (a minimal unstyled `<style>` placeholder until Task 16) plus the launch and error views. The launch page shows the user, course, roles, and either the linked GitHub login or a "Proceed to GitHub" `<a target="_blank">` to `/github/start?t=<token>`.
 
 **Acceptance criteria:**
-- [ ] A valid signed launch gives 200, the page shows name (or placeholder), course title, roles and the Proceed link with a valid token, and the records are written (SC 2, 4).
-- [ ] Bad signature, unknown key, stale or future timestamp, or replayed nonce gives 401 and **no writes**, which the test checks by counting documents (SC 3). A missing id gives 400 with the spec's message (SC 5). An identity mismatch gives 409, a "contact course staff" page, and a log entry with the three ids but no secrets (SC 5).
-- [ ] Every user- or course-supplied value is escaped (a test injects `<script>` into the name and title).
+- [x] A valid signed launch gives 200, the page shows name (or placeholder), course title, roles and the Proceed link with a valid token, and the records are written (SC 2, 4).
+- [x] Bad signature, unknown key, stale or future timestamp, or replayed nonce gives 401 and **no writes**, which the test checks by counting documents (SC 3). A missing id gives 400 with the spec's message (SC 5). An identity mismatch gives 409, a "contact course staff" page, and a log entry with the three ids but no secrets (SC 5).
+- [x] Every user- or course-supplied value is escaped (a test injects `<script>` into the name and title).
 
 **Verification:**
-- [ ] `npx vitest run test/lti/launch.test.ts`
+- [x] `npx vitest run test/lti/launch.test.ts`
+
+**Done (2026-12-03).** 26 launch tests (163 total). `buildApp` now takes `config` and an injectable `now`, and registers `@fastify/formbody`. The verified URL is `PUBLIC_BASE_URL` + the request-line path and query; a test sends forged `Host`/`X-Forwarded-*` headers. Checks run key → signature → timestamp (digits only, ±300 s) → nonce, so a forged launch never writes a nonce. Every 401 shows one generic page; the log records the reason (bad signatures add the base URL and parameter *names*). The test signer can produce a correctly signed launch with a malformed timestamp or no nonce, so those checks are reached rather than failing at the signature. Mutation-checked: URL from `Host`, nonce before signature, loose timestamp parsing. Extra file: `test/helpers/config.ts` (a valid test `Config`). Role names are shortened on the page (`urn:…/TeachingAssistant` → `TeachingAssistant`). Per user review: link-token TTL raised to 30 min, and a "Before you continue" note above the button covers the link lifetime (minutes computed from `TOKEN_TTL_MS`) and checking the GitHub account before authorizing.
 
 **Dependencies:** Tasks 4, 5, 7
 **Files:** `src/lti/launch.ts`, `src/views/layout.ts`, `src/views/launch.ts`, `src/views/error.ts`, `test/lti/launch.test.ts` (+ `test/helpers/lti.ts`: test-side launch signer)

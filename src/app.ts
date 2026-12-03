@@ -1,9 +1,12 @@
+import formbody from "@fastify/formbody";
 import Fastify, {
   type FastifyInstance,
   type FastifyRequest,
   type FastifyServerOptions,
 } from "fastify";
 import type { Db } from "mongodb";
+import type { Config } from "./config.js";
+import { registerLaunchRoute } from "./lti/launch.js";
 
 type LoggerOptions = Exclude<
   FastifyServerOptions["logger"],
@@ -12,8 +15,11 @@ type LoggerOptions = Exclude<
 
 export interface AppDeps {
   db: Db;
+  config: Config;
   /** Logger options (e.g. a capture stream in tests), or false to disable. */
   logger?: false | LoggerOptions;
+  /** Clock, injectable for tests. Defaults to the real time. */
+  now?: () => Date;
 }
 
 /** Strips the query string: it can carry link tokens, OAuth codes and state. */
@@ -44,6 +50,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
           },
   });
 
+  // Parses LTI launch bodies; repeated keys become arrays.
+  void app.register(formbody);
+
   // Fastify's default 404 handler logs "Route GET:<url> not found" with the
   // full URL; this one relies on the (query-free) request log instead.
   app.setNotFoundHandler((_request, reply) =>
@@ -61,6 +70,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
       return reply.code(503).send({ status: "unavailable" });
     }
   });
+
+  registerLaunchRoute(app, deps);
 
   return app;
 }
