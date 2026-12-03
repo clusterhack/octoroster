@@ -69,7 +69,7 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 
 **Acceptance criteria:**
 - [x] Interpolated strings have `& < > " '` escaped. Arrays of fragments join correctly. Only a value produced by `html` itself (no raw-string escape hatch) skips escaping.
-- [x] Tokens are URL-safe. `verify` rejects a tampered payload, a tampered signature, a different secret, and a token past its TTL (10 min, with an injectable clock). Signatures are compared in constant time.
+- [x] Tokens are URL-safe. `verify` rejects a tampered payload, a tampered signature, a different secret, and a token past its TTL (30 min since 2026-12-03, originally 10; injectable clock). Signatures are compared in constant time.
 
 **Verification:**
 - [x] `npx vitest run test/lib`
@@ -249,7 +249,7 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Acceptance criteria:**
 - [ ] Happy path: `github.{id, login, linkedAt}` is stored, and a "you can close this tab" success page is shown (SC 6, server side).
 - [ ] An already-linked user: `start` refuses, and a callback leaves the link unchanged; both show the "contact course staff" message (SC 8). Two concurrent callbacks for the same user produce exactly one link.
-- [ ] Expired or tampered tokens, and unknown or reused `state` values, are rejected (SC 9).
+- [ ] Expired or tampered tokens, and unknown or reused `state` values, are rejected (SC 9). An expired or invalid token at `/github/start` gets a 401 page with exactly "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." (tested with a token just past the 30-minute TTL).
 
 **Verification:**
 - [ ] `npx vitest run test/github/routes.test.ts`
@@ -279,7 +279,7 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Description:** A JSON endpoint authenticated by the token. The launch page gets a small inline script: after the user clicks Proceed, a "Check status" button appears, calls the endpoint, and updates the page.
 
 **Acceptance criteria:**
-- [ ] `GET /api/link-status?t=` returns `{ linked: false }` or `{ linked: true, github: { login } }`, and 401 for an invalid or expired token (SC 7, server side).
+- [ ] `GET /api/link-status?t=` returns `{ linked: false }` or `{ linked: true, github: { login } }`, and 401 for an invalid or expired token (SC 7, server side). On a 401 the "Check status" button shows "This link has expired. Please reopen Octoroster from your Canvas course to get a new one."
 - [ ] The script sets text with `textContent` (no `innerHTML`). No cookies are set by any route, which an integration test checks by asserting there's no `set-cookie` header across the whole launch → start → callback → status flow (SC 11).
 
 **Verification:**

@@ -39,8 +39,8 @@ describe("signToken / verifyToken", () => {
     expect(encodeURIComponent(token)).toBe(token);
   });
 
-  it("is valid until the 10-minute TTL elapses", () => {
-    expect(TOKEN_TTL_MS).toBe(10 * 60 * 1000);
+  it("is valid until the 30-minute TTL elapses", () => {
+    expect(TOKEN_TTL_MS).toBe(30 * 60 * 1000);
     const token = signToken(SECRET, PAYLOAD, { now: at(T0) });
     expect(
       verifyToken(SECRET, token, { now: at(T0 + TOKEN_TTL_MS - 1) }),

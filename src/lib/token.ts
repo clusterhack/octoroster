@@ -11,7 +11,12 @@ export interface TokenPayload {
   courseId: string;
 }
 
-export const TOKEN_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a launch page's link token stays valid. Long enough for a
+ * student who leaves the page open for a while; once it expires, the
+ * student reopens Octoroster from Canvas to get a fresh one.
+ */
+export const TOKEN_TTL_MS = 30 * 60 * 1000;
 
 /** Longest token accepted; real ones are ~150 characters. */
 const MAX_TOKEN_LENGTH = 1024;
