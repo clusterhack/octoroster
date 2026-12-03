@@ -203,19 +203,26 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** header rewriting that would affect signatures), and README sections for operator setup and instructor install (config URL, shared key and secret, "By URL").
 
 **Acceptance criteria:**
-- [ ] `deploy/octoroster.service`, `deploy/ecosystem.config.cjs` and `deploy/nginx.conf.example` exist, with comments for every value the operator has to edit. The README says to use **one** of systemd or PM2, never both.
-- [ ] `SIGTERM` makes the process exit 0 after closing Fastify and Mongo (integration test that spawns `dist/server.js` against in-memory Mongo).
-- [ ] The README covers dev setup (`nvm install && nvm use`, `npm ci`); **VM account setup** (the `groupadd --gid <id>` + `useradd --uid <id> --gid octoroster ...` commands from the spec, with the `id octoroster` check, plus an optional read-only GitHub deploy key for `octoroster` if the repo is private); first deploy (`sudo -u octoroster git clone ... /home/octoroster/octoroster`, `npm ci && npm run build`); later deploys (`git pull && npm ci && npm run build` as `octoroster`, then restart); `.env` setup (`chown octoroster:octoroster`, `chmod 600`), enabling the service, the Nginx site, and step-by-step Canvas install for instructors (part of SC 15).
-- [ ] The README has a **MongoDB setup** section for `mongodb-org` on Ubuntu 22.04, with copy-pasteable `mongosh` and shell steps in this order:
+- [x] `deploy/octoroster.service`, `deploy/ecosystem.config.cjs` and `deploy/nginx.conf.example` exist, with comments for every value the operator has to edit. The README says to use **one** of systemd or PM2, never both.
+- [x] `SIGTERM` makes the process exit 0 after closing Fastify and Mongo (integration test that spawns `dist/server.js` against in-memory Mongo).
+- [x] The README covers dev setup (`nvm install && nvm use`, `npm ci`); **VM account setup** (the `groupadd --gid <id>` + `useradd --uid <id> --gid octoroster ...` commands from the spec, with the `id octoroster` check, plus an optional read-only GitHub deploy key for `octoroster` if the repo is private); first deploy (`sudo -u octoroster git clone ... /home/octoroster/octoroster`, `npm ci && npm run build`); later deploys (`git pull && npm ci && npm run build` as `octoroster`, then restart); `.env` setup (`chown octoroster:octoroster`, `chmod 600`), enabling the service, the Nginx site, and step-by-step Canvas install for instructors (part of SC 15).
+- [x] The README has a **MongoDB setup** section for `mongodb-org` on Ubuntu 22.04, with copy-pasteable `mongosh` and shell steps in this order:
   1. While access control is still off, create an **admin user** (`userAdminAnyDatabase` + `readWriteAnyDatabase` on `admin`) so you aren't locked out.
   2. Create the **`octoroster` user** in the `octoroster` database with only `readWrite` there, and a generated password (for example `openssl rand -base64 32`), noting that it must be URL-encoded in `MONGODB_URI`.
   3. **Turn on access control:** set `security.authorization: enabled` in `/etc/mongod.conf` and confirm `net.bindIp: 127.0.0.1`, then `sudo systemctl restart mongod`.
   4. **Verify:** an unauthenticated `mongosh` can't list databases. `mongosh "<MONGODB_URI>"` can read and write `octoroster` but gets *unauthorized* on another database. Start the app and check `/healthz`.
 
 **Verification:**
-- [ ] `systemd-analyze verify deploy/octoroster.service` (where available) and `nginx -t` with the example in a scratch config (where available); otherwise a careful review.
-- [ ] `node -e "console.log(require('./deploy/ecosystem.config.cjs'))"` loads it and shows the expected fields. PM2 itself isn't on the dev machines, so the user runs it on the VM at Checkpoint 2.
-- [ ] Human review of the README.
+- [x] `systemd-analyze verify deploy/octoroster.service` (where available) and `nginx -t` with the example in a scratch config (where available); otherwise a careful review.
+- [x] `node -e "console.log(require('./deploy/ecosystem.config.cjs'))"` loads it and shows the expected fields. PM2 itself isn't on the dev machines, so the user runs it on the VM at Checkpoint 2.
+- [x] Human review of the README.
+
+**Done (2026-12-03).** README reviewed by the user (with minor phrasing edits).
+- **Shutdown:** `src/server.ts` handles `SIGTERM` and `SIGINT`: Fastify closes (in-flight requests finish), then the Mongo client, and the process exits by itself. A repeated signal is ignored; a 10 s safety timer (`SHUTDOWN_TIMEOUT_MS`) exits 1 if shutdown hangs, and the stop timeouts are 15 s (`TimeoutStopSec`, PM2 `kill_timeout`). Two tests build `dist/` into `node_modules/.cache/octoroster-test-dist` (the developer's `dist/` is untouched) and send each signal: exit 0, log order "shutting down" → "HTTP server closed" → "MongoDB connection closed". Mutation-checked: never closing Mongo (hangs, then exit 1) and exiting right after Fastify both fail. 185 tests.
+- **systemd unit:** also has `Restart=on-failure` with `RestartSec=5`, `After`/`Wants=mongod.service`, and read-only hardening (`ProtectSystem=strict`, `ProtectHome=read-only`, etc.; the app writes nothing). `systemd-analyze verify` passes.
+- **PM2:** also sets `interpreter: "/usr/bin/node"` and `restart_delay: 5000`. Loads with the expected fields.
+- **Nginx:** `nginx -t` not run (Nginx isn't installed on the dev machine, and running it in a container was not permitted), so this is a careful review only; the operator's `sudo nginx -t` on the VM is the real check. Uses `listen 443 ssl http2` (Nginx 1.18 on Ubuntu 22.04) and documents what the proxy must not do (rewrite the URI or body, forbid framing).
+- **README:** the MongoDB steps were rehearsed on a scratch `mongod` (8.3.9, empty data folder, private port): every command and error message matches. The README suggests `openssl rand -hex 32` for the MongoDB password, so it needs no URL-encoding (and explains encoding for other passwords). It also covers the GitHub OAuth App registration (SC 15).
 
 **Dependencies:** Task 10
 **Files:** `deploy/octoroster.service`, `deploy/ecosystem.config.cjs`, `deploy/nginx.conf.example`, `README.md`, `src/server.ts` (signal handling) + `test/server.test.ts`

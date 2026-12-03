@@ -1,0 +1,53 @@
+# systemd unit for Octoroster: process-manager option A.
+#
+# Use this OR PM2 (deploy/ecosystem.config.cjs), never both: two managers
+# would start two servers on the same port. See README.md, "Run the server".
+#
+# Install:
+#   sudo cp /home/octoroster/octoroster/deploy/octoroster.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now octoroster
+#
+# Values to edit if your VM differs from the README's layout:
+#   User/Group        the service account (README, "Service account")
+#   WorkingDirectory  the git clone; .env is read from here
+#   ExecStart         /usr/bin/node is NodeSource's global Node 26 (no nvm)
+
+[Unit]
+Description=Octoroster (Canvas LTI tool linking GitHub accounts)
+Documentation=https://github.com/clusterhack/octoroster
+# The server connects to MongoDB at startup and exits if it can't.
+After=network.target mongod.service
+Wants=mongod.service
+
+[Service]
+Type=simple
+User=octoroster
+Group=octoroster
+WorkingDirectory=/home/octoroster/octoroster
+ExecStart=/usr/bin/node --env-file=.env dist/server.js
+
+# Restart after crashes, but not after a clean stop.
+Restart=on-failure
+RestartSec=5
+
+# The server closes HTTP and MongoDB on SIGTERM and exits by itself within
+# 10 s (SHUTDOWN_TIMEOUT_MS in src/server.ts); keep this longer than that.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+
+# Hardening. The app only reads its files and talks to 127.0.0.1, so it
+# needs no write access anywhere (it logs to the journal).
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

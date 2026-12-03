@@ -1,8 +1,11 @@
-// Starts src/server.ts as a real child process (via tsx) to check startup
-// behavior end to end: exit codes, messages, and that it serves /healthz.
-import { spawn, type ChildProcess } from "node:child_process";
+// Starts the server as a real child process to check startup and shutdown
+// end to end: exit codes, messages, and that it serves /healthz. Startup
+// runs src/server.ts through tsx; shutdown runs the built dist/server.js,
+// as both process managers do in production.
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import type { MongoMemoryServer } from "mongodb-memory-server";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { startMongoServer } from "./helpers/mongo.js";
@@ -17,13 +20,16 @@ const VALID_ENV = {
   TOKEN_SECRET: Buffer.alloc(32, 7).toString("base64"),
 };
 
-function startServer(env: Record<string, string>): {
+function startServer(
+  env: Record<string, string>,
+  args: string[] = ["--import", "tsx", "src/server.ts"],
+): {
   child: ChildProcess;
   output: () => string;
 } {
   const child = spawn(
     process.execPath,
-    ["--import", "tsx", "src/server.ts"],
+    args,
     // Only PATH from the parent: no stray settings from the developer's env.
     { env: { PATH: process.env.PATH ?? "", ...env }, stdio: "pipe" },
   );
@@ -105,6 +111,19 @@ describe("server startup failures", () => {
   });
 });
 
+/** Polls /healthz until it answers 200 (or gives up after ~10 s). */
+async function waitForHealthy(port: number): Promise<number> {
+  let status = 0;
+  for (let i = 0; i < 100 && status !== 200; i++) {
+    status = await fetch(`http://127.0.0.1:${port}/healthz`).then(
+      (r) => r.status,
+      () => 0,
+    );
+    if (status !== 200) await new Promise((r) => setTimeout(r, 100));
+  }
+  return status;
+}
+
 describe("server startup success", () => {
   it("listens on PORT and serves /healthz", async () => {
     const port = await freePort();
@@ -115,18 +134,74 @@ describe("server startup success", () => {
       PORT: String(port),
     });
     try {
-      let status = 0;
-      for (let i = 0; i < 100 && status !== 200; i++) {
-        status = await fetch(`http://127.0.0.1:${port}/healthz`).then(
-          (r) => r.status,
-          () => 0,
-        );
-        if (status !== 200) await new Promise((r) => setTimeout(r, 100));
-      }
-      expect(status, output()).toBe(200);
+      expect(await waitForHealthy(port), output()).toBe(200);
     } finally {
       child.kill("SIGKILL");
       await once(child, "exit");
     }
   });
+});
+
+describe("graceful shutdown of dist/server.js", () => {
+  // Built into a cache folder inside the project (so node_modules resolves),
+  // leaving the developer's own dist/ alone.
+  const outDir = join("node_modules", ".cache", "octoroster-test-dist");
+
+  beforeAll(() => {
+    execFileSync(
+      process.execPath,
+      [
+        join("node_modules", "typescript", "bin", "tsc"),
+        "-p",
+        "tsconfig.build.json",
+        "--outDir",
+        outDir,
+      ],
+      { stdio: "inherit" },
+    );
+  });
+
+  // systemd sends SIGTERM; PM2 sends SIGINT.
+  it.each(["SIGTERM", "SIGINT"] as const)(
+    "exits 0 on %s after closing Fastify, then MongoDB",
+    async (signal) => {
+      const port = await freePort();
+      const { child, output } = startServer(
+        {
+          ...VALID_ENV,
+          MONGODB_URI: `${inject("mongoUri")}octoroster_shutdown_test`,
+          PORT: String(port),
+        },
+        [join(outDir, "server.js")],
+      );
+      expect(await waitForHealthy(port), output()).toBe(200);
+
+      const started = Date.now();
+      child.kill(signal);
+      const [code, killedBy] = (await once(child, "exit")) as [
+        number | null,
+        string | null,
+      ];
+      // A natural exit (no process.exit) proves nothing was left open,
+      // including the MongoDB connection; the safety timer would exit 1.
+      expect({ code, killedBy }, output()).toEqual({ code: 0, killedBy: null });
+      expect(Date.now() - started).toBeLessThan(5_000);
+
+      const messages = output()
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => (JSON.parse(line) as { msg: string }).msg);
+      const order = [
+        "shutting down",
+        "HTTP server closed",
+        "MongoDB connection closed",
+      ].map((msg) => messages.indexOf(msg));
+      expect(
+        order.every((i) => i >= 0),
+        messages.join(" | "),
+      ).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+    },
+    30_000,
+  );
 });
