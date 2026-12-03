@@ -139,7 +139,9 @@ Collection names are camelCase, and every document has `createdAt` and `updatedA
 
 When `platformGuid` is missing from a launch we fall back to the consumer key.
 
-**Required identity fields:** `custom_canvas_user_login_id`, `user_id` and `custom_canvas_user_id` must all be present and non-empty, or the launch is rejected (`400`, nothing written) with the message "Octoroster could not read your Canvas login. Ask your instructor to check that the tool is installed with privacy level Public."
+**Required identity fields:** `custom_canvas_user_login_id`, `user_id` and `custom_canvas_user_id` must all be present and non-empty, or the launch is rejected (`400`, nothing written) with the message "Octoroster could not read your Canvas login. Ask your instructor to check that the tool is installed with privacy level Public." A value counts as missing if it is empty after trimming, repeated, or an unsubstituted Canvas variable (a literal `$Canvas.…`, which Canvas sends when the privacy level withholds the real value). `custom_canvas_user_id` must also be all digits. Values are trimmed but otherwise stored as sent (NetIDs are not lowercased).
+
+**Required course context:** a launch without `context_id` (not opened from a course) is rejected (`400`, nothing written) with the message "Open Octoroster from a Canvas course." A non-numeric `custom_canvas_course_id` is stored as `null`.
 
 **Identity mismatch:** a launch can match an existing user on login id but carry a different `user_id` or `canvasUserId`, or match on `user_id` or `canvasUserId` but carry a different login id (for example after a NetID rename). The unique indexes reject it. The launch fails (`409`, nothing written) with a "contact course staff" message, and the mismatch is logged with the three ids for the operator to resolve by hand. Identities are never merged or re-keyed automatically.
 

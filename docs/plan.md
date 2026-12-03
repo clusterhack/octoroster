@@ -58,7 +58,7 @@ T1 scaffold
 - [x] Human review
 
 ### Phase 2: LTI launch slice
-- [ ] Task 6: Launch param mapping (required ids, nullable profile, roles, platform)
+- [x] Task 6: Launch param mapping (required ids, nullable profile, roles, platform)
 - [ ] Task 7: Persistence for users, courses, enrollments and nonces, with identity-mismatch detection
 - [ ] Task 8: `POST /lti/launch` route and launch/error pages
 - [ ] Task 9: Local dev launch script

@@ -111,11 +111,13 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** `lti/params.ts` turns a verified launch's form fields into `{ user, course, enrollment }` fields, or a typed `MissingIdentity` error. It's pure and does no I/O.
 
 **Acceptance criteria:**
-- [ ] `custom_canvas_user_login_id`, `user_id` and `custom_canvas_user_id` are required and non-empty after trimming. Any missing one gives `MissingIdentity` listing which ones (SC 5, first half).
-- [ ] Profile fields (`lis_person_name_full/given/family`, `lis_person_contact_email_primary`, `lis_person_sourcedid`, `context_title`, `context_label`) map to the spec's field names, with `null` when absent or empty. `platformGuid` = `tool_consumer_instance_guid` or the consumer key. `roles` = split and deduplicated `roles` plus `ext_roles`. `context_id` is required.
+- [x] `custom_canvas_user_login_id`, `user_id` and `custom_canvas_user_id` are required and non-empty after trimming. Any missing one gives `MissingIdentity` listing which ones (SC 5, first half).
+- [x] Profile fields (`lis_person_name_full/given/family`, `lis_person_contact_email_primary`, `lis_person_sourcedid`, `context_title`, `context_label`) map to the spec's field names, with `null` when absent or empty. `platformGuid` = `tool_consumer_instance_guid` or the consumer key. `roles` = split and deduplicated `roles` plus `ext_roles`. `context_id` is required.
 
 **Verification:**
-- [ ] `npx vitest run test/lti/params.test.ts`
+- [x] `npx vitest run test/lti/params.test.ts`
+
+**Done (2026-12-02).** 19 tests. `parseLaunch(params)` returns `{ ok: true, launch: { user, course, roles } }` or `{ ok: false, kind: "missing-identity", missing }` / `{ ok: false, kind: "missing-context" }` (identity is checked first). A value counts as absent if it is empty after trimming, repeated, or a literal `$Canvas.…` placeholder; Canvas user and course ids must be all digits. Spec updated with these rules and the `missing-context` 400 message.
 
 **Dependencies:** Task 1
 **Files:** `src/lti/params.ts`, `test/lti/params.test.ts`
