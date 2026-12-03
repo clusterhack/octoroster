@@ -71,6 +71,7 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 ```text
 Install:     npm ci
 Dev server:  npm run dev          # tsx watch --env-file=.env src/server.ts
+Dev launch:  npm run dev:launch -- --login <netid> [--role R] [--course C]   # signed launch form for the local server
 Build:       npm run build        # tsc -p tsconfig.build.json → dist/
 Start:       npm start            # node --env-file=.env dist/server.js  (listens on 127.0.0.1:4000 only; Nginx proxies to it)
 Test:        npm test             # vitest run
@@ -172,7 +173,7 @@ src/
     theme.css          → Rutgers Canvas-matched custom properties + base styles (inlined into each page by the layout, so no static-file route or dependency is needed)
 test/                  → mirrors src/, plus test/helpers (Mongo harness, LTI launch signer) and test/fixtures
 scripts/
-  dev-launch.ts        → prints a signed, auto-submitting LTI launch form for local manual testing
+  dev-launch.ts        → writes a signed, auto-submitting LTI launch form to a temp file and prints its path (localhost only)
 deploy/
   octoroster.service   → systemd unit (option A)
   ecosystem.config.cjs → PM2 app config (option B; .cjs because the package is ESM)

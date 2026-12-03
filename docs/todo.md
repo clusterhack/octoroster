@@ -164,11 +164,13 @@ Every task also has to meet the standing bar: `npm run typecheck && npm run lint
 **Description:** `scripts/dev-launch.ts` uses the `.env` credentials to write a signed, auto-submitting HTML launch form to a temporary file and print its path. Options set the NetID, name, role and course, so the UI can be clicked through locally without Canvas.
 
 **Acceptance criteria:**
-- [ ] `npm run dev:launch -- --login alice --role Learner` produces a form that launches into `npm run dev` with a 200 page.
-- [ ] Reuses the test-side signer (one signing implementation for tests and the script). Refuses to run unless `PUBLIC_BASE_URL` points at localhost.
+- [x] `npm run dev:launch -- --login alice --role Learner` produces a form that launches into `npm run dev` with a 200 page.
+- [x] Reuses the test-side signer (one signing implementation for tests and the script). Refuses to run unless `PUBLIC_BASE_URL` points at localhost.
 
 **Verification:**
-- [ ] Manual: open the generated file in a browser and check that the launch page renders. Repeating with a different `--login` creates a second user.
+- [x] Manual: open the generated file in a browser and check that the launch page renders. Repeating with a different `--login` creates a second user.
+
+**Done (2026-12-03).** User confirmed the browser check in Chrome; the dev database then held `alice` and `bob` with 2 enrollments. (On this Manjaro machine the MongoDB service is `mongodb`, from `mongodb-bin`, not `mongod`.) Options: `--login` (required), `--name`, `--role` (repeatable), `--course`, `--course-title`. The LTI `user_id` and Canvas user id are derived from the login (and the Canvas course id from the course), so relaunching as the same login reuses the user instead of tripping the identity-mismatch 409. Config comes from `loadConfig()` (same validation as the server), then a non-local `PUBLIC_BASE_URL` is refused. The form goes to a `mkdtemp` directory, mode 0600; it must be opened within 5 minutes and works once. 13 tests (177 total), including a round trip through the app. Also checked end to end with the real CLI and server (in-memory MongoDB, throwaway env file): 200 for each form, 401 when a form is reused, `alice` twice + `bob` gave 2 users, and a remote URL or missing `--login` exits 1. Extra file: `test/scripts/dev-launch.test.ts`.
 
 **Dependencies:** Task 8
 **Files:** `scripts/dev-launch.ts`, `package.json` (script), `test/helpers/lti.ts` (shared signer, moved if needed)
