@@ -84,7 +84,7 @@ T1 scaffold
 
 ### Phase 4: Polish and completion
 - [x] Task 16: Rutgers Canvas theme
-- [ ] Task 17: Operator README (unlock and conflict queries), coverage gates, final pass
+- [x] Task 17: Operator README (unlock and conflict queries), coverage gates, final pass
 
 ### Checkpoint: Complete
 - [ ] All 15 spec success criteria met

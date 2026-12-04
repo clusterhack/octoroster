@@ -384,12 +384,38 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Description:** Document the `mongosh` commands for unlocking a user's GitHub link and for listing a course's link conflicts (attempts from the course, plus attempts on accounts owned by its members). Set Vitest coverage thresholds to the spec's targets. Do a full pass against SC 1–15.
 
 **Acceptance criteria:**
-- [ ] The README has tested `mongosh` snippets for unlocking and for conflicts, each run against a seeded local DB (SC 15).
-- [ ] `vitest.config.ts` enforces ≥90% lines on `src/lti/**`, `src/lib/**` and `src/github/**`, and ≥80% overall, and `npm run test:coverage` passes (SC 14).
+- [x] The README has tested `mongosh` snippets for unlocking and for conflicts, each run against a seeded local DB (SC 15).
+- [x] `vitest.config.ts` enforces ≥90% lines on `src/lti/**`, `src/lib/**` and `src/github/**`, and ≥80% overall, and `npm run test:coverage` passes (SC 14).
 
 **Verification:**
-- [ ] `npm run typecheck && npm run lint && npm run test:coverage && npm run build`
-- [ ] Walk through SC 1–15 and tick each one with evidence
+- [x] `npm run typecheck && npm run lint && npm run test:coverage && npm run build`
+- [x] Walk through SC 1–15 and tick each one with evidence (below)
+
+**Done (2026-12-04).** 329 tests; lines 92.7% overall, 100% in `src/lti`, `src/lib` and `src/github`.
+- README **Operator: database queries**: how to connect, then three snippets, each marked `<!-- mongosh: name -->`: a course's roster with links, a course's link conflicts (attempts from the course, plus attempts on accounts its members own, oldest first), and unlocking a student's link (refuses unless exactly one user has the NetID; leaves `linkConflicts` alone).
+- `test/readme.test.ts` extracts those snippets and runs them, unchanged, in `mongosh` against a seeded database, checking their output and the database afterwards. It is skipped (visibly) where `mongosh` isn't installed. `mongosh` runs with a throwaway `HOME` whose config turns telemetry off, plus `DO_NOT_TRACK=1`, so tests send no usage data and leave the developer's settings alone (checked: that config reads back `enableTelemetry=false`; a fresh home defaults to `true`).
+- `vitest.config.ts` thresholds: 80% lines overall, 90% for `src/lti/**`, `src/lib/**`, `src/github/**`. Checked to fail with a clear error when a target isn't met.
+- New `test/app.test.ts` check for SC 12: closing the app lets an in-flight request finish, then refuses new connections (checked to fail if connections are dropped).
+
+**SC 1–15 walkthrough (2026-12-04)**
+
+| SC | Evidence |
+| --- | --- |
+| 1 | `test/lti/configXml.test.ts` (well-formed, course navigation, ids requested, snapshot). Checkpoint 2: installed By URL in the Rutgers sandbox and launched from course navigation. |
+| 2 | `test/lti/launch.test.ts` "records the launch and renders the launch page", roles, placeholders, existing link; `test/lti/canvasLaunch.test.ts` (sanitized real launch). Checkpoint 2 launches by an instructor and the Test Student. |
+| 3 | `launch.test.ts` "rejected launches (401, nothing written)": bad signature, unknown key, timestamp over 300 s off, replayed nonce; a bad signature's nonce isn't recorded. |
+| 4 | `test/db/launch-persistence.test.ts`: one user, course and enrollment on first launch, the same records updated on repeat, concurrent first launches. Checkpoint 2 `mongosh` counts. |
+| 5 | `test/lti/params.test.ts` "rejects a launch without %s" for each identity id; `launch.test.ts` 400 with nothing written; "identity mismatch (409)" refuses, writes nothing and logs the three ids. |
+| 6 | `test/github/routes.test.ts` happy path (link stored with id, login and `linkedAt`; success page). Task 15 local check and Checkpoint 3. |
+| 7 | `test/github/status.test.ts` (endpoint, and the page's script run against a fake DOM). Task 15 local check and Checkpoint 3. |
+| 8 | `launch.test.ts` "shows an existing GitHub link instead of the Proceed link"; `routes.test.ts` start → 409 and late callbacks → 409/200 with the link unchanged, "contact course staff". Checkpoint 3 relaunch. |
+| 9 | Token TTL ±1 ms at `/github/start` and `/api/link-status`; reused, unknown and 10-minute-old states; the exact expired message at start and from the Check status script. |
+| 10 | `test/github/conflicts.test.ts` (one record with the spec's fields, race, page without A's identity). Checkpoint 3 `mongosh` check. |
+| 11 | `status.test.ts` cookie check over launch → start → callback → status; `routes.test.ts` missing or mismatched cookie → 400, nothing linked. Checkpoint 3 in Chrome and Safari. |
+| 12 | `test/server.test.ts` (port and `/healthz`; config, credential and connection failures exit 1 without the URI or password; SIGTERM/SIGINT close Fastify then MongoDB); `test/app.test.ts` in-flight request. Checkpoint 2: `/healthz` OK after a VM reboot. Only the process manager the user chose was run on the VM; the other option is reviewed config only. |
+| 13 | `test/views/layout.test.ts` (theme on every page; colors and fonts only in `theme.css`). User's visual check, 2026-12-04. |
+| 14 | `npm run test:coverage` passes with the thresholds above. Manual Canvas check: Checkpoint 3. |
+| 15 | README: instructor install, operator steps 1–7 (env, GitHub OAuth App, MongoDB access control and user, systemd or PM2, Nginx), and the snippets above, run by `test/readme.test.ts`. |
 
 **Dependencies:** Tasks 14, 15, 16
 **Files:** `README.md`, `vitest.config.ts`

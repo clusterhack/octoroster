@@ -297,3 +297,83 @@ sudo -u octoroster -H npm run build
 ```
 
 Then restart with the option you chose: `sudo systemctl restart octoroster` (A) or `sudo -u octoroster -H pm2 restart octoroster` (B).
+
+## Operator: database queries
+
+V1 has no admin pages. Course staff ask the operator, who answers with these `mongosh` snippets on the VM. Connect as the app user (it asks for the password from `MONGODB_URI`):
+
+```sh
+mongosh "mongodb://127.0.0.1:27017/octoroster?authSource=octoroster" --username octoroster
+```
+
+Then paste a snippet at the `octoroster>` prompt. Edit the `const` line at the top first: a **NetID** is the student's Canvas login; a **Canvas course id** is the number in the course's URL (`https://rutgers.instructure.com/courses/<id>`). The snippets only read, except the unlock, which changes one user. A test runs each snippet, exactly as written here, against a seeded database (`test/readme.test.ts`).
+
+### Who is linked in a course
+
+Everyone who has opened Octoroster from the course, with their role and GitHub account (`github: null` means not linked yet).
+
+<!-- mongosh: roster -->
+```js
+const canvasCourseId = "123456";
+const course = db.courses.findOne({ canvasCourseId });
+if (!course) {
+  print("No course with Canvas id " + canvasCourseId + " has launched Octoroster.");
+} else {
+  db.enrollments.aggregate([
+    { $match: { courseId: course._id } },
+    { $lookup: { from: "users", localField: "userId", foreignField: "_id", as: "user" } },
+    { $unwind: "$user" },
+    { $sort: { "user.canvasLoginId": 1 } },
+    { $project: { _id: 0, netid: "$user.canvasLoginId", name: "$user.name", roles: 1,
+        github: { $ifNull: ["$user.github", null] } } },
+  ]).forEach(printjson);
+}
+```
+
+### A course's link conflicts
+
+A conflict is a refused attempt to link a GitHub account that another student had already linked (it may mean a shared account). This lists, oldest first, the attempts made from the course **and** the attempts on accounts owned by the course's members, wherever those attempts came from. Records are never deleted; the review fields stay empty in V1.
+
+<!-- mongosh: conflicts -->
+```js
+const canvasCourseId = "123456";
+const course = db.courses.findOne({ canvasCourseId });
+if (!course) {
+  print("No course with Canvas id " + canvasCourseId + " has launched Octoroster.");
+} else {
+  const members = db.enrollments.find({ courseId: course._id }).toArray().map((e) => e.userId);
+  db.linkConflicts.aggregate([
+    { $match: { $or: [{ attemptedFromCourseId: course._id }, { existingUserId: { $in: members } }] } },
+    { $sort: { attemptedAt: 1 } },
+    { $lookup: { from: "users", localField: "attemptedByUserId", foreignField: "_id", as: "by" } },
+    { $lookup: { from: "users", localField: "existingUserId", foreignField: "_id", as: "owner" } },
+    { $lookup: { from: "courses", localField: "attemptedFromCourseId", foreignField: "_id", as: "from" } },
+    { $project: { _id: 0, attemptedAt: 1, github: 1,
+        attemptedBy: { $first: "$by.canvasLoginId" },
+        owner: { $first: "$owner.canvasLoginId" },
+        fromCourse: { $first: "$from.canvasCourseId" } } },
+  ]).forEach(printjson);
+}
+```
+
+### Unlock a student's GitHub link
+
+Links are locked: students can't change them. To let a student link a different account, remove their link; they then reopen Octoroster from Canvas and link again. To move an account from one student to another (after a conflict), unlock the current owner first. The conflict records stay as they are.
+
+<!-- mongosh: unlock -->
+```js
+const netid = "abc123";
+const users = db.users.find({ canvasLoginId: netid }).toArray();
+if (users.length !== 1) {
+  print("Expected one user with NetID " + netid + ", found " + users.length + ". Nothing changed.");
+} else if (!users[0].github) {
+  print(netid + " has no GitHub link. Nothing changed.");
+} else {
+  const { login, id } = users[0].github;
+  db.users.updateOne(
+    { _id: users[0]._id, "github.id": id },
+    { $unset: { github: "" }, $set: { updatedAt: new Date() } },
+  );
+  print("Unlocked " + netid + " (was GitHub " + login + ", id " + id + ").");
+}
+```

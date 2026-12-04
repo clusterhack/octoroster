@@ -109,3 +109,35 @@ describe("request logging", () => {
     await app.close();
   });
 });
+
+describe("closing the app (what SIGTERM and SIGINT do)", () => {
+  it("lets an in-flight request finish, then stops accepting new ones", async () => {
+    const app = buildApp({ db: {} as Db, config, logger: false });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let arrived = () => {};
+    const inFlight = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    // A test-only route that answers when the test says so.
+    app.get("/test/slow", async () => {
+      arrived();
+      await held;
+      return { done: true };
+    });
+    const address = await app.listen({ port: 0, host: "127.0.0.1" });
+
+    const response = fetch(`${address}/test/slow`);
+    await inFlight;
+    const closed = app.close();
+    release();
+
+    const res = await response;
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ done: true });
+    await closed;
+    await expect(fetch(`${address}/test/slow`)).rejects.toThrow();
+  });
+});
