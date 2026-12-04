@@ -226,7 +226,7 @@ Set every value (the server refuses `CHANGE_ME` placeholders and reports every p
 
 **GitHub OAuth App.** On GitHub, open **Settings → Developer settings → OAuth Apps → New OAuth App** (under the account or organization that should own it) and enter:
 
-- **Homepage URL:** `https://octoroster.do.clusterhack.net`
+- **Homepage URL:** `https://github.com/clusterhack/octoroster`
 - **Authorization callback URL:** `https://octoroster.do.clusterhack.net/github/callback`
 
 Copy the client ID and generate a client secret into `.env`. Octoroster requests no scopes: it only reads the account's public id and login.
