@@ -129,8 +129,8 @@ Collection names are camelCase, and every document has `createdAt` and `updatedA
   - `canvasLoginId` and `ltiUserId` are strings and `canvasUserId` is a string of digits, stored exactly as Canvas sends them.
 - **`courses`**: `{ _id, platformGuid, contextId, canvasCourseId?, title?, label? }`
   - unique `(platformGuid, contextId)`
-- **`enrollments`**: `{ _id, userId, courseId, roles: string[], lastLaunchAt }`
-  - unique `(userId, courseId)`. Roles come from the LTI `roles` param (plus Canvas `ext_roles`) and are refreshed on every launch.
+- **`enrollments`**: `{ _id, userId, courseId, roles: string[], extRoles: string[], lastLaunchAt }`
+  - unique `(userId, courseId)`. `roles` holds the course roles from the LTI `roles` param; `extRoles` holds Canvas's `ext_roles` as sent. They are kept apart because `ext_roles` mixes course roles with institution and system roles (a real instructor launch carried `urn:lti:instrole:ims/lis/Student`), so only `roles` is shown on the launch page or used to tell students from staff. Both are refreshed on every launch.
 - **`ltiNonces`**: `{ consumerKey, nonce, createdAt }`. Unique `(consumerKey, nonce)`, TTL of 10 minutes.
 - **`oauthStates`**: `{ state, userId, courseId, createdAt }`. Unique `state`, TTL of 10 minutes, single use (deleted on callback).
 - **`linkConflicts`**: `{ _id, platformGuid, github: { id, login }, attemptedByUserId, attemptedFromCourseId, existingUserId, attemptedAt, reviewedAt?, reviewedBy?, note? }`

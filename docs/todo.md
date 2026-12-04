@@ -229,12 +229,19 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Scope:** M (config files + one small signal-handling change)
 
 ### Checkpoint 2: Real Canvas launch (human-assisted)
-- [ ] All automated checks pass
-- [ ] User deploys to the VM with systemd **or** PM2. `https://octoroster.do.clusterhack.net/healthz` → 200; it survives a reboot (SC 12)
-- [ ] Rutgers sandbox: install by URL with the shared key; the tool appears in course navigation (SC 1)
-- [ ] Launch as instructor and as test student: correct name, course, roles; Mongo records match (SC 2, 4)
-- [ ] Note the real Canvas parameter names and values seen, and update `test/fixtures` with a sanitized real launch (no real names or emails)
-- [ ] Human review before Phase 3
+- [x] All automated checks pass (188 tests, typecheck, lint; 2026-12-03)
+- [x] User deploys to the VM with systemd **or** PM2. `https://octoroster.do.clusterhack.net/healthz` → 200; it survives a reboot (SC 12)
+  - Confirmed by the user (2026-12-03): `/healthz` returns `{"status":"ok"}` after a VM reboot.
+- [x] Rutgers sandbox: install by URL with the shared key; the tool appears in course navigation (SC 1)
+  - Confirmed by the user (2026-12-03): installed By URL in the Rutgers sandbox and launched from the course navigation.
+- [x] Launch as instructor and as test student: correct name, course, roles; Mongo records match (SC 2, 4)
+  - Pages confirmed by the user (2026-12-03): the launch rendered with the correct name, course and role for the instructor and for Canvas's Test Student. The user's `mongosh` check on the VM showed 2 users, 1 course and 2 enrollments, matching the pages.
+- [x] Note the real Canvas parameter names and values seen, and update `test/fixtures` with a sanitized real launch (no real names or emails)
+  - **Done (2026-12-03):** `test/fixtures/canvas-launch-instructor.json` (34 parameters from a real instructor launch; names, email, NetID, ids, GUID, hosts and URLs replaced, signing parameters dropped) and `test/lti/canvasLaunch.test.ts` (parses as expected; re-signed, it is accepted, recorded and rendered).
+  - Confirmed: the three required ids arrive once each (the `config.xml` custom fields cause no duplicates), `tool_consumer_instance_guid` is present, and Canvas adds `oauth_callback=about:blank` to the signed parameters.
+  - **Changed (user decision):** `ext_roles` mixes course, institution and system roles (an instructor carried `urn:lti:instrole:ims/lis/Student`), so `enrollments` now stores `roles` (course roles, from `roles`) and `extRoles` (as sent) separately, and the page shows only `roles`. Existing enrollments get `extRoles` and corrected `roles` on their next launch.
+- [x] Human review before Phase 3
+  - Signed off by the user (2026-12-03).
 
 ---
 

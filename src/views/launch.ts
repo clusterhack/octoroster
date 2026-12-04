@@ -7,6 +7,7 @@ import { page } from "./layout.js";
 export interface LaunchPageData {
   user: UserDoc;
   course: CourseDoc;
+  /** Course roles only (not ext_roles). */
   roles: readonly string[];
   /** Signed link token for /github/start (unused once linked). */
   token: string;

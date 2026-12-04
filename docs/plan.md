@@ -66,10 +66,10 @@ T1 scaffold
 - [x] Task 11: Deployment artifacts (Nginx, plus systemd **or** PM2) and install README
 
 ### Checkpoint 2: Real Canvas launch (human-assisted)
-- [ ] All automated checks pass
-- [ ] Deployed to the VM; Canvas accepts the config URL with the shared key and secret in a Rutgers sandbox course
-- [ ] Launch as instructor and as test student shows correct name, course and roles; records in Mongo match; `/healthz` returns 200 behind Nginx (spec success criteria 1–5, 12)
-- [ ] Human review
+- [x] All automated checks pass
+- [x] Deployed to the VM; Canvas accepts the config URL with the shared key and secret in a Rutgers sandbox course
+- [x] Launch as instructor and as test student shows correct name, course and roles; records in Mongo match; `/healthz` returns 200 behind Nginx (spec success criteria 1–5, 12)
+- [x] Human review (signed off 2026-12-03)
 
 ### Phase 3: GitHub linking
 - [ ] Task 12: GitHub OAuth client (authorize URL, code exchange, `/user`)

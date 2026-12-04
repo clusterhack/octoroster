@@ -5,7 +5,10 @@ export interface EnrollmentDoc {
   _id: ObjectId;
   userId: ObjectId;
   courseId: ObjectId;
+  /** Course roles (LTI `roles`), shown on the page and used for rosters. */
   roles: string[];
+  /** Canvas `ext_roles` as sent, including institution and system roles. */
+  extRoles: string[];
   lastLaunchAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -25,7 +28,7 @@ export async function upsertEnrollment(
   db: Db,
   userId: ObjectId,
   courseId: ObjectId,
-  roles: string[],
+  { roles, extRoles }: { roles: string[]; extRoles: string[] },
   now: Date,
 ): Promise<EnrollmentDoc> {
   const enrollments = db.collection<EnrollmentDoc>(ENROLLMENTS);
@@ -34,7 +37,7 @@ export async function upsertEnrollment(
   const doc = await enrollments.findOneAndUpdate(
     { userId, courseId },
     {
-      $set: { roles, lastLaunchAt: now, updatedAt: now },
+      $set: { roles, extRoles, lastLaunchAt: now, updatedAt: now },
       $setOnInsert: { createdAt: now },
     },
     { upsert: true, returnDocument: "after" },

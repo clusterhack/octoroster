@@ -28,8 +28,15 @@ export interface LaunchCourse {
 export interface Launch {
   user: LaunchUser;
   course: LaunchCourse;
-  /** From `roles` then `ext_roles`, deduplicated, in order. */
+  /** Course roles in this context, from `roles` (deduplicated, in order). */
   roles: string[];
+  /**
+   * Canvas's `ext_roles` (deduplicated, in order), kept apart because they
+   * mix course roles with institution (`urn:lti:instrole:`) and system
+   * (`urn:lti:sysrole:`) roles: an instructor can carry
+   * `urn:lti:instrole:ims/lis/Student`.
+   */
+  extRoles: string[];
 }
 
 export const IDENTITY_FIELDS = [
@@ -67,10 +74,14 @@ function digits(params: OAuthParams, name: string): string | null {
 }
 
 function roleList(params: OAuthParams, name: string): string[] {
-  return (single(params, name) ?? "")
-    .split(",")
-    .map((r) => r.trim())
-    .filter((r) => r !== "");
+  return [
+    ...new Set(
+      (single(params, name) ?? "")
+        .split(",")
+        .map((r) => r.trim())
+        .filter((r) => r !== ""),
+    ),
+  ];
 }
 
 export function parseLaunch(params: OAuthParams): ParseResult {
@@ -119,12 +130,8 @@ export function parseLaunch(params: OAuthParams): ParseResult {
         title: single(params, "context_title"),
         label: single(params, "context_label"),
       },
-      roles: [
-        ...new Set([
-          ...roleList(params, "roles"),
-          ...roleList(params, "ext_roles"),
-        ]),
-      ],
+      roles: roleList(params, "roles"),
+      extRoles: roleList(params, "ext_roles"),
     },
   };
 }

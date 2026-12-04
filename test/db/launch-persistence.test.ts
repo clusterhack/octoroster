@@ -14,6 +14,7 @@ function launch(
     user?: Partial<Launch["user"]>;
     course?: Partial<Launch["course"]>;
     roles?: string[];
+    extRoles?: string[];
   } = {},
 ): Launch {
   return {
@@ -38,6 +39,7 @@ function launch(
       ...overrides.course,
     },
     roles: overrides.roles ?? ["Learner"],
+    extRoles: overrides.extRoles ?? ["urn:lti:instrole:ims/lis/Student"],
   };
 }
 
@@ -147,6 +149,7 @@ describe("recordLaunch", () => {
       userId: result.user._id,
       courseId: result.course._id,
       roles: ["Learner"],
+      extRoles: ["urn:lti:instrole:ims/lis/Student"],
       lastLaunchAt: T1,
       createdAt: T1,
       updatedAt: T1,
@@ -161,6 +164,7 @@ describe("recordLaunch", () => {
         user: { name: "Test Student", email: null },
         course: { title: "Intro (renamed)", label: null, canvasCourseId: null },
         roles: ["Learner", "urn:lti:role:ims/lis/TeachingAssistant"],
+        extRoles: [],
       }),
       T2,
     );
@@ -183,6 +187,7 @@ describe("recordLaunch", () => {
     });
     expect(await db.collection("enrollments").findOne({})).toMatchObject({
       roles: ["Learner", "urn:lti:role:ims/lis/TeachingAssistant"],
+      extRoles: [], // both lists are replaced on every launch
       lastLaunchAt: T2,
       createdAt: T1,
       updatedAt: T2,

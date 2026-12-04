@@ -112,15 +112,19 @@ describe("valid launch", () => {
     expect(text).toContain("close the GitHub tab");
   });
 
-  it("shows short role names", async () => {
+  it("shows the course roles by short name, without ext_roles", async () => {
     const res = await post(
       signed({
-        roles: "urn:lti:role:ims/lis/Instructor",
+        roles:
+          "urn:lti:role:ims/lis/Instructor,urn:lti:role:ims/lis/TeachingAssistant",
         ext_roles:
-          "urn:lti:role:ims/lis/TeachingAssistant,urn:lti:instrole:ims/lis/Faculty",
+          "urn:lti:instrole:ims/lis/Student,urn:lti:sysrole:ims/lis/User",
       }),
     );
-    expect(res.body).toContain("Instructor, TeachingAssistant, Faculty");
+    // The whole Role entry: nothing from ext_roles is appended.
+    expect(res.body).toContain(
+      "<dt>Role</dt>\n<dd>Instructor, TeachingAssistant</dd>",
+    );
   });
 
   it("shows placeholders for a missing name and course title", async () => {

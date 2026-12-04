@@ -52,8 +52,8 @@ describe("parseLaunch: complete launch", () => {
         title: "Intro to Computing",
         label: "CS 101",
       },
-      roles: [
-        "Learner",
+      roles: ["Learner"],
+      extRoles: [
         "urn:lti:instrole:ims/lis/Student",
         "urn:lti:role:ims/lis/Learner",
       ],
@@ -142,23 +142,31 @@ describe("parseLaunch: optional fields", () => {
 });
 
 describe("parseLaunch: roles", () => {
-  it("splits, trims and deduplicates roles and ext_roles in order", () => {
+  it("keeps course roles and ext_roles apart, each split, trimmed and deduplicated", () => {
     const launch = parseOk({
       ...canvasLaunch(),
       roles: "Instructor, urn:lti:role:ims/lis/TeachingAssistant,,Instructor",
-      ext_roles: "urn:lti:role:ims/lis/TeachingAssistant , Instructor",
+      ext_roles:
+        "urn:lti:instrole:ims/lis/Student , urn:lti:sysrole:ims/lis/User,urn:lti:instrole:ims/lis/Student",
     });
     expect(launch.roles).toEqual([
       "Instructor",
       "urn:lti:role:ims/lis/TeachingAssistant",
     ]);
+    // Institution and system roles never leak into the course roles.
+    expect(launch.extRoles).toEqual([
+      "urn:lti:instrole:ims/lis/Student",
+      "urn:lti:sysrole:ims/lis/User",
+    ]);
   });
 
-  it("gives an empty list when no roles are sent", () => {
+  it("gives empty lists when no roles are sent", () => {
     const params = canvasLaunch();
     delete params.roles;
     delete params.ext_roles;
-    expect(parseOk(params).roles).toEqual([]);
+    const launch = parseOk(params);
+    expect(launch.roles).toEqual([]);
+    expect(launch.extRoles).toEqual([]);
   });
 });
 
