@@ -108,17 +108,17 @@ export function launchPage({
 <dd id="github-login">Not linked yet</dd>
 </dl>
 <div id="link-steps">
-<aside class="notice" aria-label="Before you continue">
+<aside class="info-box" aria-label="Before you continue">
 <p><strong>Before you continue</strong></p>
 <ul>
 <li>This button works for ${String(LINK_MINUTES)} minutes. After that, reopen Octoroster from Canvas.</li>
 <li>Once linked, your GitHub account can only be changed by course staff. On GitHub, check which account you're signed in as before you authorize. If it's the wrong one, close the GitHub tab, sign in with the right account, and click Proceed to GitHub again.</li>
 </ul>
 </aside>
-<p><a id="proceed" href="/github/start?t=${token}" target="_blank" rel="noopener">Proceed to GitHub</a></p>
+<p class="actions"><a id="proceed" class="button button-primary" href="/github/start?t=${token}" target="_blank" rel="noopener">Proceed to GitHub</a></p>
 <p>GitHub sign-in opens in a new tab. When you're done there, come back to this page and click Check status.</p>
 </div>
-<p><button type="button" id="check-status" hidden data-token="${token}" data-expired="${LINK_EXPIRED}">Check status</button></p>
+<p class="actions"><button type="button" id="check-status" hidden data-token="${token}" data-expired="${LINK_EXPIRED}">Check status</button></p>
 <p id="link-status" role="status" aria-live="polite"></p>
 ${LINK_STATUS_SCRIPT}`;
 

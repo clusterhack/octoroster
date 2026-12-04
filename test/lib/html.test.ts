@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { html, type HtmlValue } from "../../src/lib/html.js";
+import { css, html, type HtmlValue } from "../../src/lib/html.js";
 
 const render = (fragment: { toString(): string }) => String(fragment);
 
@@ -61,4 +61,20 @@ describe("html", () => {
     expect(`${String(page)}`).toBe("<p>&lt;x&gt;</p>");
     expect(page.toString()).toBe("<p>&lt;x&gt;</p>");
   });
+});
+
+describe("css", () => {
+  it("passes a stylesheet through unescaped, for a <style> element", () => {
+    const sheet = 'a > b { font-family: "Lato", sans-serif; }';
+    expect(render(html`<style>${css(sheet)}</style>`)).toBe(
+      `<style>${sheet}</style>`,
+    );
+  });
+
+  it.each(["</style><script>alert(1)</script>", "a { content: '<' }", "<!--"])(
+    "refuses text containing '<': %s",
+    (text) => {
+      expect(() => css(text)).toThrow(/</);
+    },
+  );
 });

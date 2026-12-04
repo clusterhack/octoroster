@@ -170,10 +170,11 @@ src/
     token.ts           → sign/verify short-lived HMAC tokens
     html.ts            → auto-escaping `html` tagged template
   views/               → page renderers (launch, linked, error, callback result)
-    theme.css          → Rutgers Canvas-matched custom properties + base styles (inlined into each page by the layout, so no static-file route or dependency is needed)
+    theme.css          → Rutgers Canvas-matched custom properties + base styles (inlined into each page by the layout, so no static-file route or dependency is needed; `npm run build` copies it into `dist/`)
 test/                  → mirrors src/, plus test/helpers (Mongo harness, LTI launch signer) and test/fixtures
 scripts/
   dev-launch.ts        → writes a signed, auto-submitting LTI launch form to a temp file and prints its path (localhost only)
+  copy-assets.mjs      → copies non-TypeScript runtime files (theme.css) into a build folder after `tsc`
 deploy/
   octoroster.service   → systemd unit (option A)
   ecosystem.config.cjs → PM2 app config (option B; .cjs because the package is ESM)

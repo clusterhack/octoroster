@@ -6,6 +6,6 @@ export function errorPage(title: string, message: string): SafeHtml {
   return page(
     title,
     html`<h1>${title}</h1>
-<p>${message}</p>`,
+<div class="error-box"><p>${message}</p></div>`,
   );
 }

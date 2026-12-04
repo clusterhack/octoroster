@@ -5,7 +5,8 @@
 // Every interpolated value is escaped unless it is itself the result of an
 // `html` template. There is deliberately no way to mark an arbitrary string
 // as safe: trusted fragments are tracked in a module-private WeakSet, so a
-// look-alike object cannot bypass escaping.
+// look-alike object cannot bypass escaping. The one exception is css(), for
+// the contents of a <style> element, and it refuses any text with a "<".
 
 export interface SafeHtml {
   toString(): string;
@@ -57,6 +58,20 @@ export function html(
     out += renderValue(value) + (strings[i + 1] ?? "");
   });
   const fragment: SafeHtml = Object.freeze({ toString: () => out });
+  trusted.add(fragment);
+  return fragment;
+}
+
+/**
+ * A stylesheet for a <style> element. Escaping would break CSS (quoted
+ * font names), so the text goes in as-is, and is refused if it contains
+ * "<": without one it can't close the element or open another.
+ */
+export function css(text: string): SafeHtml {
+  if (text.includes("<")) {
+    throw new Error('css: stylesheet text must not contain "<"');
+  }
+  const fragment: SafeHtml = Object.freeze({ toString: () => text });
   trusted.add(fragment);
   return fragment;
 }

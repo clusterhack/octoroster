@@ -4,6 +4,7 @@
 // as both process managers do in production.
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import type { MongoMemoryServer } from "mongodb-memory-server";
@@ -148,6 +149,9 @@ describe("graceful shutdown of dist/server.js", () => {
   const outDir = join("node_modules", ".cache", "octoroster-test-dist");
 
   beforeAll(() => {
+    // Start empty, so a file the build no longer produces (or copies) can't
+    // linger from an earlier run.
+    rmSync(outDir, { recursive: true, force: true });
     execFileSync(
       process.execPath,
       [
@@ -157,6 +161,11 @@ describe("graceful shutdown of dist/server.js", () => {
         "--outDir",
         outDir,
       ],
+      { stdio: "inherit" },
+    );
+    execFileSync(
+      process.execPath,
+      [join("scripts", "copy-assets.mjs"), outDir],
       { stdio: "inherit" },
     );
   });

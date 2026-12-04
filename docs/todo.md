@@ -359,12 +359,21 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Description:** `views/theme.css` holds CSS custom properties with the Rutgers Canvas values (each one annotated with its source), plus base styles for typography, buttons, links, and the info and error boxes. The layout inlines it. No CDN fonts or styles.
 
 **Acceptance criteria:**
-- [ ] Every page (launch, error, callback result) renders through the layout with the theme (a test asserts the `<style>` is present).
-- [ ] Colors and fonts are only defined as custom properties in `theme.css`; there are no hex literals anywhere else.
+- [x] Every page (launch, error, callback result) renders through the layout with the theme (a test asserts the `<style>` is present).
+- [x] Colors and fonts are only defined as custom properties in `theme.css`; there are no hex literals anywhere else.
 
 **Verification:**
-- [ ] `npx vitest run test/views`
-- [ ] Manual: compare with the Canvas UI around it in the Rutgers sandbox (SC 13; human judgement)
+- [x] `npx vitest run test/views`
+- [x] Manual: compare with the Canvas UI around it in the Rutgers sandbox (SC 13; human judgement). The user reported on 2026-12-04 that the visual check looks good, after asking for the buttons to be centered.
+
+**Done (2026-12-04).** 322 tests.
+- Theme values were read (with the user's permission) from the user's signed-in Rutgers Canvas with Claude in Chrome: the `--ic-brand-*` variables and the computed styles of `body`, `h1`, `h2`, links, `.Button`, `.Button--primary`, `.alert-info` and `.alert-error`. Only style values were read; each one is noted in `theme.css` with its source.
+- Rutgers Canvas uses `#0066cc` for its primary color, links and primary buttons; the scarlet (`#cc0033`) is only the global navigation background, which our pages don't have, so it isn't used.
+- Canvas's own error text color is 3.74:1 on its error background (below WCAG AA), so error boxes use the body text color with the red as a left border. All other text pairs are at least 4.6:1.
+- `css()` in `src/lib/html.ts` puts a stylesheet into a `<style>` element unescaped, and throws if the text contains a `<`. (It caught `theme.css`'s own header comment, which mentioned one.)
+- `scripts/copy-assets.mjs` copies `theme.css` next to the compiled layout; `npm run build` and the server test run it. The server test now empties its build folder first, so a missing copy can't hide behind an earlier run.
+- Pages: the Proceed link is a primary button, Check status a Canvas-style button, the "Before you continue" notice an info box, and error pages an error box. At the user's request, both buttons are centered (`.actions` paragraphs).
+- Mutation-checked: a hex color in a view, a page without the theme, `css()` without its check, a CDN `@import`, an undefined custom property, and a build that copies nothing all fail tests.
 
 **Dependencies:** Task 8. Theme values: **ask the user first**, then read them from `rutgers.instructure.com` with Claude in Chrome in their logged-in browser.
 **Files:** `src/views/theme.css`, `src/views/layout.ts`, `test/views/layout.test.ts`, `package.json` (copy the CSS into `dist/` at build time, if it's read at runtime)

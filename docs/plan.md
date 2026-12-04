@@ -83,7 +83,7 @@ T1 scaffold
 - [x] Human review (signed off by the user, 2026-12-03)
 
 ### Phase 4: Polish and completion
-- [ ] Task 16: Rutgers Canvas theme
+- [x] Task 16: Rutgers Canvas theme
 - [ ] Task 17: Operator README (unlock and conflict queries), coverage gates, final pass
 
 ### Checkpoint: Complete

@@ -1,0 +1,170 @@
+/*
+ * Octoroster theme: matches the Rutgers Canvas instance
+ * (rutgers.instructure.com) so pages look native inside the Canvas frame.
+ *
+ * Values were read on 2026-12-03 from a signed-in Canvas page with
+ * getComputedStyle: the --ic-brand-* custom properties Canvas sets from the
+ * Rutgers theme, and the computed styles of Canvas's own elements and
+ * classes (.Button, .Button--primary, .alert-info, .alert-error). Each value
+ * names its source.
+ *
+ * This is the only file that defines colors or fonts; the rest of the
+ * stylesheet, and the pages, use these properties. It is inlined into every
+ * page by src/views/layout.ts, so it must not contain a less-than sign
+ * (the layout refuses one). No fonts or stylesheets are loaded from
+ * anywhere else.
+ */
+
+:root {
+  /* Rutgers theme */
+  --brand-primary: #0066cc; /* --ic-brand-primary */
+  --brand-primary-hover: #0061c2; /* --ic-brand-button--primary-bgd-darkened-5 */
+  --brand-primary-border: #0057ae; /* .Button--primary border = --ic-brand-primary-darkened-15 */
+  --brand-primary-text: #ffffff; /* --ic-brand-button--primary-text */
+  --link-color: #0066cc; /* --ic-link-color */
+  --link-color-hover: #005cb8; /* --ic-link-color-darkened-10 */
+  --text-color: #273540; /* --ic-brand-font-color-dark (body color) */
+  --background: #ffffff; /* body background-color */
+
+  /* Canvas typography (computed on body, h1, h2) */
+  /* Canvas's font first. Lato isn't loaded here (no CDN fonts), so unless
+     it is installed locally this falls back to the system fonts. */
+  --font-family:
+    "Lato Extended", Lato, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-size: 1rem; /* body: 16px */
+  --line-height: 1.5; /* body: 24px */
+  --h1-size: 1.8rem; /* h1: 28.8px, weight 400 */
+  --h2-size: 1.125rem; /* h2: 18px, weight 700 */
+
+  /* Canvas buttons (computed on .Button and .Button--primary) */
+  --button-bg: #f2f4f4; /* .Button background-color */
+  --button-border: #e8eaec; /* .Button border-color */
+  --button-text: #273540; /* .Button color */
+  --button-radius: 3px; /* .Button border-radius */
+  --button-padding: 8px 14px; /* .Button padding */
+  --button-line-height: 22px; /* .Button line-height */
+
+  /* Canvas alerts (computed on .alert-info and .alert-error) */
+  --info-bg: #e0ebf5; /* .alert-info background-color */
+  --info-text: #334451; /* .alert-info color */
+  --error-bg: #fce4e5; /* .alert-error background-color */
+  /* .alert-error color. Used only as the border: as text on --error-bg it
+     is 3.74:1, below WCAG AA (4.5:1), so error text uses --text-color. */
+  --error-accent: #e62429;
+  --box-radius: 6px; /* .alert border-radius */
+}
+
+/* The hidden attribute wins over the display values below. */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  padding: 1rem 1.5rem;
+  font-family: var(--font-family);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  color: var(--text-color);
+  background: var(--background);
+}
+
+main {
+  max-width: 40rem;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: var(--h1-size);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: var(--h2-size);
+  font-weight: 700;
+}
+
+a {
+  color: var(--link-color);
+}
+
+a:hover {
+  color: var(--link-color-hover);
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd {
+  margin: 0 0 0.5rem;
+}
+
+button,
+.button {
+  display: inline-block;
+  padding: var(--button-padding);
+  border: 1px solid var(--button-border);
+  border-radius: var(--button-radius);
+  background: var(--button-bg);
+  color: var(--button-text);
+  font: inherit;
+  line-height: var(--button-line-height);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button-primary {
+  border-color: var(--brand-primary-border);
+  background: var(--brand-primary);
+  color: var(--brand-primary-text);
+}
+
+.button-primary:hover {
+  background: var(--brand-primary-hover);
+  color: var(--brand-primary-text);
+}
+
+/* A row of buttons, centered in the page. */
+.actions {
+  text-align: center;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.info-box,
+.error-box {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--box-radius);
+}
+
+.info-box {
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.error-box {
+  border-left: 4px solid var(--error-accent);
+  background: var(--error-bg);
+}
+
+.info-box p,
+.error-box p {
+  margin: 0;
+}
+
+.info-box ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
