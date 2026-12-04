@@ -252,11 +252,17 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Description:** `github/oauth.ts` provides `authorizeUrl(state)` (no `scope` parameter, `redirect_uri` from `PUBLIC_BASE_URL`), `exchangeCode(code)` (POST to GitHub's token endpoint, `Accept: application/json`), and `fetchUser(token)` returning `{ id, login }`. `fetch` is injected.
 
 **Acceptance criteria:**
-- [ ] The authorize URL has `client_id`, `redirect_uri` and `state`, and no `scope`.
-- [ ] Error responses from GitHub (`error=bad_verification_code`, non-200 status, malformed JSON) become typed errors. The access token is only returned to the caller, never logged or stored.
+- [x] The authorize URL has `client_id`, `redirect_uri` and `state`, and no `scope`.
+- [x] Error responses from GitHub (`error=bad_verification_code`, non-200 status, malformed JSON) become typed errors. The access token is only returned to the caller, never logged or stored.
 
 **Verification:**
-- [ ] `npx vitest run test/github/oauth.test.ts`
+- [x] `npx vitest run test/github/oauth.test.ts`
+
+**Done (2026-12-03).** `createGithubClient({ clientId, clientSecret, publicBaseUrl, fetch? })` returns `authorizeUrl`, `exchangeCode` and `fetchUser`. The authorize URL also sends `prompt=select_account` (per user review; documented by GitHub as "Forces the account picker to appear"), so students always see which account they are about to link. 20 tests (208 total); `src/github` has 100% line coverage.
+- GitHub reports token-exchange errors with HTTP 200 and an `error` field; `bad_verification_code` becomes kind `bad-code`, anything else `oauth-error`. GitHub's error code is passed on only if it looks like one (`[a-z_]`), otherwise as `unknown`. Other kinds: `http` (with status), `malformed`, `network`.
+- Errors never carry codes, secrets, tokens or response text: no `cause`, and network errors keep only the error name. Node's JSON parse errors quote ~10 characters of the input, so the leak tests look for 8-character fragments and put the token where parsing fails; checked with `inspect()` (message, stack, fields, cause chain) and `JSON.stringify`.
+- Each request has a 10 s timeout (`AbortSignal.timeout`). `/user` sends `User-Agent: Octoroster` (GitHub requires one) and `X-GitHub-Api-Version: 2022-11-28`, and only `id` (positive safe integer) and `login` (non-empty) are returned.
+- Mutation-checked: a requested `scope`, ignoring HTTP-200 errors, keeping the parse error as `cause`, passing the error code through unchecked, and keeping a network error's message. The first leak test missed the last three until it checked fragments and an `error` field carrying the code.
 
 **Dependencies:** Task 2
 **Files:** `src/github/oauth.ts`, `test/github/oauth.test.ts`
@@ -264,18 +270,21 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 
 ### Task 13: `/github/start` and `/github/callback` (link and lock)
 
-**Description:** `start` checks the token, refuses if the user is already linked, inserts `oauthStates { state, userId, courseId }` (TTL 10 min, unique), and redirects to GitHub. `callback` atomically finds and deletes the state, exchanges the code, fetches the user, and runs the conditional `github` update (`$exists: false`). It renders a success, already-linked or error page.
+**Description:** `start` checks the token, refuses if the user is already linked, inserts `oauthStates { state, codeVerifier, userId, courseId }` (TTL 10 min, unique), and redirects to GitHub with the PKCE challenge. `callback` atomically finds and deletes the state, exchanges the code together with the state's `codeVerifier`, fetches the user, and runs the conditional `github` update (`$exists: false`). It renders a success, already-linked or error page.
+
+**PKCE (added 2026-12-03, user decision):** GitHub's docs mark `code_challenge` "strongly recommended". `start` generates a random `codeVerifier` (32 random bytes, base64url: 43 characters), stores it in the `oauthStates` document, and the authorize URL gets `code_challenge` (base64url SHA-256 of the verifier, 43 characters) and `code_challenge_method=S256`. The callback sends `code_verifier` with the code. This extends the Task 12 client: `authorizeUrl(state, codeChallenge)` and `exchangeCode(code, codeVerifier)`.
 
 **Acceptance criteria:**
 - [ ] Happy path: `github.{id, login, linkedAt}` is stored, and a "you can close this tab" success page is shown (SC 6, server side).
 - [ ] An already-linked user: `start` refuses, and a callback leaves the link unchanged; both show the "contact course staff" message (SC 8). Two concurrent callbacks for the same user produce exactly one link.
+- [ ] PKCE: the authorize URL has `code_challenge` = base64url(SHA-256(verifier)) and `code_challenge_method=S256` (checked against the RFC 7636 Appendix B example), the stored state has the matching verifier, the token exchange sends it as `code_verifier`, and the verifier is never logged or shown.
 - [ ] Expired or tampered tokens, and unknown or reused `state` values, are rejected (SC 9). An expired or invalid token at `/github/start` gets a 401 page with exactly "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." (tested with a token just past the 30-minute TTL).
 
 **Verification:**
 - [ ] `npx vitest run test/github/routes.test.ts`
 
 **Dependencies:** Tasks 8, 12
-**Files:** `src/github/routes.ts`, `src/db/oauthStates.ts`, `src/db/users.ts` (add `linkGithub`), `src/views/callback.ts`, `test/github/routes.test.ts`
+**Files:** `src/github/routes.ts`, `src/github/oauth.ts` (PKCE parameters), `src/db/oauthStates.ts`, `src/db/users.ts` (add `linkGithub`), `src/views/callback.ts`, `test/github/routes.test.ts`
 **Scope:** M
 
 ### Task 14: Link conflicts

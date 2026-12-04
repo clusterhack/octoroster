@@ -72,7 +72,7 @@ T1 scaffold
 - [x] Human review (signed off 2026-12-03)
 
 ### Phase 3: GitHub linking
-- [ ] Task 12: GitHub OAuth client (authorize URL, code exchange, `/user`)
+- [x] Task 12: GitHub OAuth client (authorize URL, code exchange, `/user`)
 - [ ] Task 13: `/github/start` and `/github/callback` (link, lock, already-linked)
 - [ ] Task 14: Link conflicts (refuse shared accounts, record incident)
 - [ ] Task 15: `/api/link-status` and the "Check status" button
