@@ -5,7 +5,7 @@
 All spec-driven-development artifacts go in `docs/`, **not** in the repo root, `spec/`, or `tasks/`. This overrides the agent-skills plugin defaults.
 
 | Artifact | Path |
-|---|---|
+| --- | --- |
 | Background design | `docs/DESIGN.md` |
 | Current spec (source of truth) | `docs/SPEC.md` |
 | Delta specs for follow-up changes | `docs/SPEC-<change-slug>.md` |

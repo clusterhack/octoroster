@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . && prettier --check .",
+    "lint": "eslint . && prettier --check . && npm run -s lint:md",
+    "lint:md": "markdownlint-cli2 \"**/*.md\" \"#node_modules\"",
     "format": "prettier --write ."
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.16.0",
+    "markdownlint-cli2": "^0.24.2",
     "mongodb-memory-server": "^11.4.0",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",

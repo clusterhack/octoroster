@@ -2,7 +2,7 @@
 
 ## Overview and goal
 
-Octoroster is a web app intended to collect GitHub usernames and associate them with usernames from an LMS (learning management system). It will be launched using LTI. LMS user and course information are retrieved from the LTI launch parameters. Then, users should be able to also authenticate on GitHub via OAuth, so that their GitHub user information can also be retrieved. The associations between LMS and GitHub user information should be stored by the app, so it can later be used to construct a roster. 
+Octoroster is a web app intended to collect GitHub usernames and associate them with usernames from an LMS (learning management system). It will be launched using LTI. LMS user and course information are retrieved from the LTI launch parameters. Then, users should be able to also authenticate on GitHub via OAuth, so that their GitHub user information can also be retrieved. The associations between LMS and GitHub user information should be stored by the app, so it can later be used to construct a roster.
 
 The primary use case for these rosters is [Classroom50](https://github.com/foundation50/classroom50). The primary target LMS is Canvas (by Instructure) and, specifically, the [Rutgers instance](https://rutgers.instructure.com/).
 
