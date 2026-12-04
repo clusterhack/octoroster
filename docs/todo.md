@@ -326,12 +326,18 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Description:** A JSON endpoint authenticated by the token. The launch page gets a small inline script: after the user clicks Proceed, a "Check status" button appears, calls the endpoint, and updates the page.
 
 **Acceptance criteria:**
-- [ ] `GET /api/link-status?t=` returns `{ linked: false }` or `{ linked: true, github: { login } }`, and 401 for an invalid or expired token (SC 7, server side). On a 401 the "Check status" button shows "This link has expired. Please reopen Octoroster from your Canvas course to get a new one."
-- [ ] The script sets text with `textContent` (no `innerHTML`). No cookies are set by any route, which an integration test checks by asserting there's no `set-cookie` header across the whole launch → start → callback → status flow (SC 11).
+- [x] `GET /api/link-status?t=` returns `{ linked: false }` or `{ linked: true, github: { login } }`, and 401 for an invalid or expired token (SC 7, server side). On a 401 the "Check status" button shows "This link has expired. Please reopen Octoroster from your Canvas course to get a new one."
+- [x] The script sets text with `textContent` (no `innerHTML`). An integration test walks the whole launch → start → callback → status flow and checks that the iframe's responses (launch, status) set no cookies, and that `/github/start` and `/github/callback` set only the first-party `octoroster_oauth` cookie on `Path=/github` (SC 11, as reworded in Task 13).
 
 **Verification:**
-- [ ] `npx vitest run test/github/status.test.ts`
-- [ ] Manual with `dev:launch` and a dev GitHub OAuth App: click Proceed, link, click Check status, and see the login.
+- [x] `npx vitest run test/github/status.test.ts`
+- [x] Manual with `dev:launch` and a dev GitHub OAuth App: click Proceed, link, click Check status, and see the login. (Confirmed by the user, 2026-12-03: sign-in and linking succeeded for a dev user, and Check status showed the login.)
+
+**Done (2026-12-03).** 277 tests.
+- `/api/link-status` shares the token check with `/github/start` (`tokenHolder` in `src/github/routes.ts`): invalid, expired or unknown-user tokens give `401 { error: "link-expired" }`. It answers `no-store` and returns only the login, never the GitHub id or `linkedAt`.
+- The unlinked launch page has a hidden "Check status" button (revealed by a click or middle-click on Proceed) and a `role="status"` line. The script (`LINK_STATUS_SCRIPT` in `src/views/launch.ts`) is a trusted literal with no interpolation; the token and the expired message reach it through escaped `data-` attributes. `LINK_EXPIRED` is now one shared constant.
+- The script itself is tested by running it in `node:vm` against a small fake DOM: reveal, linked (login shown literally via `textContent`), not linked yet, 401, server error, network failure.
+- Mutation-checked: ignoring token expiry, returning the whole `github` object, `innerHTML`, no 401 handling, a visible button before Proceed, and a cacheable status answer all fail tests.
 
 **Dependencies:** Task 13
 **Files:** `src/github/routes.ts`, `src/views/launch.ts`, `test/github/status.test.ts`

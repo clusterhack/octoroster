@@ -26,14 +26,14 @@ import {
   cancelledPage,
   linkedPage,
 } from "../views/github.js";
+import { LINK_EXPIRED } from "../views/launch.js";
 import { sendPage } from "../views/layout.js";
 import { GithubOAuthError, type GithubClient } from "./oauth.js";
 
 export const STATE_COOKIE = "octoroster_oauth";
 
 export const MESSAGES = {
-  linkExpired:
-    "This link has expired. Please reopen Octoroster from your Canvas course to get a new one.",
+  linkExpired: LINK_EXPIRED,
   signInInvalid:
     "This GitHub sign-in has expired or can't be completed here. Close this tab, go back to Octoroster in Canvas and click Proceed to GitHub again.",
   githubFailed:
@@ -87,6 +87,45 @@ export function registerGithubRoutes(
       `${STATE_COOKIE}=; ${cookieAttributes}; Max-Age=0`,
     );
 
+  /** The user (and course) a link token in `?t=` was issued for. */
+  async function tokenHolder(
+    request: FastifyRequest,
+    at: Date,
+  ): Promise<
+    | { user: UserDoc; courseId: ObjectId }
+    | { refused: "invalid-token" | "unknown-user" }
+  > {
+    const payload = verifyToken(
+      deps.config.tokenSecret,
+      queryParam(request, "t") ?? "",
+      { now: () => at.getTime() },
+    );
+    if (
+      !payload ||
+      !OBJECT_ID.test(payload.userId) ||
+      !OBJECT_ID.test(payload.courseId)
+    ) {
+      return { refused: "invalid-token" };
+    }
+    const user = await users().findOne({ _id: new ObjectId(payload.userId) });
+    if (!user) return { refused: "unknown-user" };
+    return { user, courseId: new ObjectId(payload.courseId) };
+  }
+
+  // For the launch page's "Check status" button (in the Canvas iframe).
+  app.get("/api/link-status", async (request, reply) => {
+    void reply.header("cache-control", "no-store");
+    const holder = await tokenHolder(request, now());
+    if ("refused" in holder) {
+      request.log.info({ reason: holder.refused }, "link-status refused");
+      return reply.code(401).send({ error: "link-expired" });
+    }
+    const { github } = holder.user;
+    return github
+      ? { linked: true, github: { login: github.login } }
+      : { linked: false };
+  });
+
   app.get("/github/start", async (request, reply) => {
     const expired = (reason: string) => {
       request.log.info({ reason }, "github: start refused");
@@ -98,23 +137,10 @@ export function registerGithubRoutes(
     };
 
     const at = now();
-    const payload = verifyToken(
-      deps.config.tokenSecret,
-      queryParam(request, "t") ?? "",
-      { now: () => at.getTime() },
-    );
-    if (
-      !payload ||
-      !OBJECT_ID.test(payload.userId) ||
-      !OBJECT_ID.test(payload.courseId)
-    ) {
-      return expired("invalid-token");
-    }
-    const userId = new ObjectId(payload.userId);
-    const courseId = new ObjectId(payload.courseId);
-
-    const user = await users().findOne({ _id: userId });
-    if (!user) return expired("unknown-user");
+    const holder = await tokenHolder(request, at);
+    if ("refused" in holder) return expired(holder.refused);
+    const { user, courseId } = holder;
+    const userId = user._id;
     if (user.github) {
       request.log.info({ userId }, "github: start refused, already linked");
       return sendPage(reply, 409, alreadyLinkedPage(user.github.login, false));
