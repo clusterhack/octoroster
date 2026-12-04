@@ -87,9 +87,9 @@ T1 scaffold
 - [x] Task 17: Operator README (unlock and conflict queries), coverage gates, final pass
 
 ### Checkpoint: Complete
-- [ ] All 15 spec success criteria met
-- [ ] Coverage targets met (≥90% lti/lib/github, ≥80% overall)
-- [ ] Ready for review
+- [x] All 15 spec success criteria met
+- [x] Coverage targets met (≥90% lti/lib/github, ≥80% overall)
+- [x] Ready for review
 
 ## Human Actions Needed (blocking checkpoints)
 

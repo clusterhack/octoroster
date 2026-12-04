@@ -422,7 +422,8 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Scope:** S
 
 ### Checkpoint: Complete
-- [ ] All 15 spec success criteria met
-- [ ] Coverage targets met
-- [ ] Spec updated with anything learned during implementation (for example the real Canvas parameter names)
-- [ ] Ready for review
+- [x] All 15 spec success criteria met
+- [x] Coverage targets met
+- [x] Spec updated with anything learned during implementation (for example the real Canvas parameter names)
+- [x] Ready for review
+  - Signed off by the user (2026-12-04). Evidence for each criterion is in the Task 17 walkthrough; the spec was brought in line with the code in the same pass. Known limits at sign-off: only the process manager the user chose was run on the VM (the other is reviewed config only), and the SC 13 visual check was reported without saying whether it was done locally or in the sandbox.
