@@ -284,7 +284,7 @@ export function verifySignature({ method, url, params, consumerSecret }: VerifyI
 - **V3: direct Classroom50 integration:** Octoroster updates Classroom50 rosters itself, which in turn allows self-service relinking that propagates.
 - Instructor or admin UI for viewing rosters, **reviewing link conflicts** (marking them reviewed, adding notes), or unlocking links. V1 records conflicts, and review happens through manual DB queries. The review UI is a natural fit for V2, next to the roster export.
 - Notifying instructors (email or Canvas) when a conflict happens.
-- LTI 1.3 / LTI Advantage (needs a Canvas admin Developer Key, which goes against self-install).
+- **V4 or later (low priority): LTI 1.3 / LTI Advantage** (needs a Canvas admin Developer Key, which goes against self-install).
 - Grade passback, Names & Roles roster sync, and other LMSs (other LTI 1.1 platforms may work but are untested).
 - Deployment automation and CI pipelines.
 - Dynamic theming: reading the theme of whichever Canvas instance launched the tool (for example through Canvas's brand-config launch variables) instead of hard-coding Rutgers values.
