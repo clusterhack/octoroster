@@ -78,9 +78,9 @@ T1 scaffold
 - [x] Task 15: `/api/link-status` and the "Check status" button
 
 ### Checkpoint 3: Full flow in Canvas (human-assisted)
-- [ ] All automated checks pass
-- [ ] In the Rutgers sandbox in Chrome and Safari: link, check status, relaunch shows the locked link, and a second test user claiming the same GitHub account is refused and recorded (spec success criteria 6–11)
-- [ ] Human review
+- [x] All automated checks pass
+- [x] In the Rutgers sandbox in Chrome and Safari: link, check status, relaunch shows the locked link, and a second test user claiming the same GitHub account is refused and recorded (spec success criteria 6–11)
+- [x] Human review (signed off by the user, 2026-12-03)
 
 ### Phase 4: Polish and completion
 - [ ] Task 16: Rutgers Canvas theme

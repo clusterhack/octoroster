@@ -344,10 +344,11 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Scope:** S
 
 ### Checkpoint 3: Full flow in Canvas (human-assisted)
-- [ ] All automated checks pass. User redeploys
-- [ ] Rutgers sandbox, in Chrome **and** Safari with third-party cookies blocked: Proceed opens a tab, linking works, Check status shows the login, and a relaunch shows the locked link (SC 6–9, 11)
-- [ ] A second test user claiming the same GitHub account is refused, and the conflict is visible through `mongosh` (SC 10)
-- [ ] Human review before Phase 4
+- [x] All automated checks pass. User redeploys
+- [x] Rutgers sandbox, in Chrome **and** Safari with third-party cookies blocked: Proceed opens a tab, linking works, Check status shows the login, and a relaunch shows the locked link (SC 6–9, 11)
+- [x] A second test user claiming the same GitHub account is refused, and the conflict is visible through `mongosh` (SC 10)
+- [x] Human review before Phase 4
+  - Confirmed by the user (2026-12-03): redeployed; the full flow passed in the Rutgers sandbox; a second test user claiming the same GitHub account was refused, and the user's `mongosh` queries showed exactly one `linkConflicts` record (second user as `attemptedBy`, first as `owner`) and only the first user linked. Checkpoint signed off by the user.
 
 ---
 
