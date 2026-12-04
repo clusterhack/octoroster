@@ -1,6 +1,6 @@
 # Spec: Octoroster — V1
 
-Status: approved (2026-12-02)
+Status: approved (2026-12-02); implemented (2026-12-04)
 Background: [DESIGN.md](DESIGN.md). This spec settles the TODOs there for V1.
 
 ## Objective
@@ -30,7 +30,7 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 | Shared GitHub accounts | **Not allowed.** A GitHub account (by numeric `id`) can be linked to at most one LMS user per platform, enforced by a unique index. When a different user tries to link an account that's already taken, the link is refused and a **link-conflict record** is stored for instructors to review. The person attempting the link isn't told who owns the account. |
 | GitHub | A GitHub **OAuth App** that requests **no scopes**. The authorize URL sends `prompt=select_account`, so GitHub always shows its account picker and students see which account they are about to link. It also uses **PKCE** (`S256`), which GitHub recommends: `/github/start` stores a random verifier with the OAuth state and sends its SHA-256 challenge, and the callback sends the verifier with the code, so a stolen code is useless on its own. We call `GET /user` once and then **throw the access token away**. We store the numeric `id` and the `login` (logins can be renamed; ids can't). |
 | Relinking | **Locked once linked.** No V1 code path can replace an existing link. The operator unlocks a link by hand with a `mongosh` command documented in the README. The reason: Classroom50 rosters are updated by hand today, so a silent relink would leave them out of sync. |
-| Iframe constraints | Canvas shows the tool in an iframe. GitHub can't be framed, and browsers block third-party cookies. So the launch page **needs no cookies**. "Proceed to GitHub" opens a **new tab** at a URL carrying a **signed token** that identifies the user and the course they launched from. The token is valid for **30 minutes**, long enough for a student who leaves the page open for a while. An expired or invalid token is never a dead end: the student is told to reopen Octoroster from Canvas ("This link has expired. Please reopen Octoroster from your Canvas course to get a new one."), which issues a fresh token. GitHub OAuth `state` is stored server-side. After linking, a "Check status" button in the iframe calls a status endpoint with the same token. Above the button, a short **"Before you continue"** note says (a) how long the button works and to reopen Octoroster from Canvas after that, and (b) that a linked account can only be changed by course staff, so students should check which GitHub account they're signed in as before authorizing (if it's the wrong one: close the GitHub tab, sign in with the right account, and click Proceed again). The **Canvas iframe uses no cookies.** The GitHub tab is a top-level page, so `/github/start` sets one short-lived **first-party** cookie there (`octoroster_oauth`: the OAuth state; `HttpOnly`, `SameSite=Lax`, `Path=/github`, 10 minutes, `Secure` on https), and `/github/callback` only accepts a state that matches it. This stops a sign-in started by one person (for example an authorize link sent to someone else) from being completed in another browser and linking that person's GitHub account to the sender. |
+| Iframe constraints | Canvas shows the tool in an iframe. GitHub can't be framed, and browsers block third-party cookies. So the launch page **needs no cookies**. "Proceed to GitHub" opens a **new tab** at a URL carrying a **signed token** that identifies the user and the course they launched from. The token is valid for **30 minutes**, long enough for a student who leaves the page open for a while. An expired or invalid token is never a dead end: the student is told to reopen Octoroster from Canvas ("This link has expired. Please reopen Octoroster from your Canvas course to get a new one."), which issues a fresh token. GitHub OAuth `state` is stored server-side. Once the student clicks Proceed, a "Check status" button appears in the iframe; it calls a status endpoint with the same token and updates the page. Above the button, a short **"Before you continue"** note says (a) how long the button works and to reopen Octoroster from Canvas after that, and (b) that a linked account can only be changed by course staff, so students should check which GitHub account they're signed in as before authorizing (if it's the wrong one: close the GitHub tab, sign in with the right account, and click Proceed again). The **Canvas iframe uses no cookies.** The GitHub tab is a top-level page, so `/github/start` sets one short-lived **first-party** cookie there (`octoroster_oauth`: the OAuth state; `HttpOnly`, `SameSite=Lax`, `Path=/github`, 10 minutes, `Secure` on https), and `/github/callback` only accepts a state that matches it. This stops a sign-in started by one person (for example an authorize link sent to someone else) from being completed in another browser and linking that person's GitHub account to the sender. |
 | User identity | Users are **keyed by Canvas login id** (at Rutgers, the **NetID**, `custom_canvas_user_login_id`), together with the Canvas instance. The LTI `user_id` and the numeric Canvas user id are **required as well**, and each is unique. A launch missing any of the three is rejected. |
 | Multi-tenancy | Records are scoped by `tool_consumer_instance_guid`. Any Canvas instance works; Rutgers is the one we test against. |
 | Rendering | Server-rendered HTML through a small auto-escaping `html` tagged-template helper. No client framework. The only browser script is the status check. |
@@ -61,9 +61,9 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
   - `@fastify/formbody`: parses `application/x-www-form-urlencoded` LTI POSTs
   - `mongodb`: official driver; no ODM
 - **Built in, no dependency:** OAuth 1.0a signature checking (`node:crypto`), GitHub OAuth (global `fetch`), signed tokens (HMAC-SHA256), env loading (`node --env-file`).
-- **Dev dependencies:** `typescript`, `tsx` (dev runner), `vitest` + `@vitest/coverage-v8` (needed by `test:coverage`), `mongodb-memory-server` (DB tests), `eslint` + `typescript-eslint`, `prettier`, `@types/node`.
+- **Dev dependencies:** `typescript`, `tsx` (dev runner), `vitest` + `@vitest/coverage-v8` (needed by `test:coverage`), `mongodb-memory-server` (DB tests), `eslint` + `typescript-eslint`, `prettier`, `markdownlint-cli2` (Markdown lint, part of `npm run lint`), `@types/node`.
 - **npm install scripts:** npm 11 blocks dependency install scripts unless they're approved. Each decision is recorded in `package.json` `allowScripts`. `esbuild` (pulled in by `tsx` and `vitest`) is denied: it works through its platform optional dependency. `mongodb-memory-server` is denied, so `npm ci` (including on the VM) never downloads a MongoDB binary; tests download the pinned binary on first use and cache it in `~/.cache/mongodb-binaries`. A new entry there needs the same approval as adding a dependency.
-- **Formatting scope:** Prettier formats code and JSON. Markdown is left to markdownlint (`.markdownlint.yaml`), and hand-maintained editor and tool config (`.markdownlint.yaml`, `.vscode/`) is excluded through `.prettierignore`. `embeddedLanguageFormatting` is `off`: otherwise Prettier reformats the markup inside `html` tagged templates, which changes the rendered output.
+- **Formatting scope:** Prettier formats code and JSON. Markdown is left to markdownlint (`.markdownlint.yaml`; `npm run lint:md`), and hand-maintained editor and tool config (`.markdownlint.yaml`, `.vscode/`) is excluded through `.prettierignore`. `embeddedLanguageFormatting` is `off`: otherwise Prettier reformats the markup inside `html` tagged templates, which changes the rendered output.
 - **Database:** MongoDB **8.x** (dev and production machines run different 8.x minor versions). The code may only use features available in **8.0**. Connection and credentials come only from `MONGODB_URI` (see Database access).
 
 ## Commands
@@ -71,14 +71,14 @@ Octoroster is an LTI 1.1 tool that runs inside Canvas. It records the student's 
 ```text
 Install:     npm ci
 Dev server:  npm run dev          # tsx watch --env-file=.env src/server.ts
-Dev launch:  npm run dev:launch -- --login <netid> [--role R] [--course C]   # signed launch form for the local server
-Build:       npm run build        # tsc -p tsconfig.build.json → dist/
+Dev launch:  npm run dev:launch -- --login <netid> [--name N] [--role R]... [--course C] [--course-title T]   # signed launch form for the local server
+Build:       npm run build        # tsc -p tsconfig.build.json → dist/, then scripts/copy-assets.mjs copies theme.css
 Start:       npm start            # node --env-file=.env dist/server.js  (listens on 127.0.0.1:4000 only; Nginx proxies to it)
 Test:        npm test             # vitest run
 Test watch:  npm run test:watch   # vitest
 Coverage:    npm run test:coverage  # vitest run --coverage
 Typecheck:   npm run typecheck    # tsc --noEmit
-Lint:        npm run lint         # eslint . && prettier --check .
+Lint:        npm run lint         # eslint . && prettier --check . && markdownlint (lint:md)
 Format:      npm run format       # prettier --write .
 ```
 
@@ -114,9 +114,11 @@ Format:      npm run format       # prettier --write .
 | `GET /lti/config.xml` | Canvas LTI 1.1 XML config (`application/xml`): launch URL from `PUBLIC_BASE_URL`, privacy `public`, custom fields for the required ids, course navigation placement (`visibility=members`) |
 | `POST /lti/launch` | Accepts only `application/x-www-form-urlencoded` bodies. Checks the consumer key, OAuth 1.0a signature, timestamp and nonce, in that order (the nonce, the only check that writes, runs last). Upserts user, course and enrollment. Renders the launch page with `Cache-Control: no-store` (it contains a link token). |
 | `GET /github/start?t=<token>` | Checks the token; if it is expired or invalid, shows a `401` page saying "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." Refuses an already-linked user (`409`, showing the link and "contact course staff"). Otherwise creates an `oauthStates` doc (state + PKCE verifier), sets the sign-in cookie and redirects (`302`) to GitHub authorize. |
-| `GET /github/callback?code&state` | Requires the sign-in cookie to match `state` (else `400`, nothing consumed). `error=access_denied` (cancelled on GitHub) consumes the state and shows a "cancelled" page. Otherwise consumes the state (unknown, used or older than 10 minutes → `400`), exchanges the code (with the state's PKCE verifier) and calls `GET /user`; a code GitHub rejects → `400`, other GitHub failures → `502` "try again". It writes the link **only if this user has no link and no other user on the platform owns that GitHub `id`**. If another user owns it, it inserts a `linkConflicts` record and refuses. A user who is already linked keeps their link (`409` with "contact course staff", or `200` if it's the same account). Success shows the linked login and "you can close this tab". The sign-in cookie is cleared. |
-| `GET /api/link-status?t=<token>` | Returns `{ linked: boolean, github?: { login } }` for the iframe's "Check status" button. An expired or invalid token gets `401`, and the button then shows "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." |
-| `GET /healthz` | `200` once Mongo is reachable |
+| `GET /github/callback?code&state` | Requires the sign-in cookie to match `state` (else `400`, nothing consumed). `error=access_denied` (cancelled on GitHub) consumes the state and shows a "cancelled" page; any other authorize error consumes it and gives `502` "try again". Otherwise consumes the state (unknown, used or older than 10 minutes → `400`), exchanges the code (with the state's PKCE verifier) and calls `GET /user`; a code GitHub rejects → `400`, other GitHub failures → `502` "try again". It writes the link **only if this user has no link and no other user on the platform owns that GitHub `id`**. If another user owns it, it inserts a `linkConflicts` record and refuses. A user who is already linked keeps their link (`409` with "contact course staff", or `200` if it's the same account). Success shows the linked login and "you can close this tab". The sign-in cookie is cleared. |
+| `GET /api/link-status?t=<token>` | Returns `{ linked: boolean, github?: { login } }` (the login only) for the iframe's "Check status" button, never cached. An expired or invalid token, or one for a user that no longer exists, gets `401` with `{ "error": "link-expired" }`, and the button then shows "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." |
+| `GET /healthz` | `200` `{ "status": "ok" }` when MongoDB answers a ping; otherwise `503` `{ "status": "unavailable" }`, with no error details |
+
+Every HTML page, and the `/github/start` redirect, is sent with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`: pages can contain link tokens, and their URLs can carry tokens, OAuth codes or `state`. Request logs record the path only, never the query string.
 
 ## Data Model (MongoDB)
 
@@ -166,12 +168,18 @@ src/
   db/
     client.ts          → MongoClient setup, ensureIndexes()
     users.ts, courses.ts, enrollments.ts, nonces.ts, oauthStates.ts, linkConflicts.ts
+    launches.ts        → recordLaunch(): user, course and enrollment upserts for one launch
+    util.ts            → shared index type and duplicate-key helpers
   lib/
     token.ts           → sign/verify short-lived HMAC tokens
-    html.ts            → auto-escaping `html` tagged template
-  views/               → page renderers (launch, linked, error, callback result)
+    html.ts            → auto-escaping `html` tagged template, plus css() for the theme stylesheet
+  views/
+    layout.ts          → page() wrapper (inlines the theme) and sendPage() (no-store, no-referrer)
+    launch.ts          → launch page, including the Check status script
+    github.ts          → GitHub-tab result pages (linked, already linked, account in use, cancelled)
+    error.ts           → error page
     theme.css          → Rutgers Canvas-matched custom properties + base styles (inlined into each page by the layout, so no static-file route or dependency is needed; `npm run build` copies it into `dist/`)
-test/                  → mirrors src/, plus test/helpers (Mongo harness, LTI launch signer) and test/fixtures
+test/                  → mirrors src/, plus test/helpers (Mongo harness, LTI launch signer, fake GitHub and a GitHub-wired app) and test/fixtures; test/readme.test.ts runs the README's mongosh snippets
 scripts/
   dev-launch.ts        → writes a signed, auto-submitting LTI launch form to a temp file and prints its path (localhost only)
   copy-assets.mjs      → copies non-TypeScript runtime files (theme.css) into a build folder after `tsc`
@@ -191,12 +199,14 @@ docs/
 
 - **2-space indentation everywhere** (TS, JSON, YAML, HTML/XML, CSS, Markdown); never 4 spaces or tabs. `.editorconfig` declares it, and `.prettierrc.json` sets `"tabWidth": 2` explicitly rather than relying on the default.
 - Otherwise Prettier defaults (double quotes, trailing commas) and `typescript-eslint` recommended-type-checked.
-- `camelCase` for values and functions, `PascalCase` for types, `kebab-case` nowhere in `src/`. Named exports only, no classes unless they hold state.
-- Pure logic (signature checks, tokens, param mapping) stays separate from I/O so it can be unit tested. Routes take their dependencies (db, fetch, clock) through `buildApp(deps)`.
+- `camelCase` for values and functions, `PascalCase` for types, `kebab-case` nowhere in `src/`. Named exports only, no classes unless they hold state. Error subclasses that carry fields (for example `GithubOAuthError` with its `kind` and `status`) are fine.
+- Pure logic (signature checks, tokens, param mapping) stays separate from I/O so it can be unit tested. Routes take their dependencies (db, GitHub client, clock) through `buildApp(deps)`; the GitHub client in turn takes an injectable `fetch`.
 - Errors that reach the user render a plain error page with no stack trace. Details are logged with Fastify's logger (pino); secrets, tokens and signatures are never logged.
 
+An illustrative example of the style (the real `src/lti/oauth1.ts` differs in detail, for example it also rejects signature methods other than HMAC-SHA1):
+
 ```ts
-// src/lti/oauth1.ts
+// src/lti/oauth1.ts (illustrative)
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export interface VerifyInput {
@@ -223,7 +233,8 @@ export function verifySignature({ method, url, params, consumerSecret }: VerifyI
 - **Unit (pure):** OAuth 1.0a base string and signature (checked against published OAuth 1.0a/LTI test vectors plus our own signed fixtures), token sign/verify/expiry, LTI param → record mapping (including rejecting launches without the required ids, and `null` for missing profile fields), HTML escaping, config validation.
 - **Integration:** `buildApp()` with `app.inject()`, against `mongodb-memory-server`, with GitHub `fetch` stubbed. This covers the full launch → start → callback → status flow, nonce replay, an expired timestamp, a bad signature, an already-linked refusal, two concurrent callbacks for the same user (only one wins), a second user claiming an already-linked GitHub account (refused, with one conflict recorded), and two users racing to link the same GitHub account (one link, one conflict), a launch missing a required id (400), and an identity mismatch (409, nothing written).
 - **Manual (before calling V1 done):** install in a Rutgers Canvas sandbox course and link GitHub as a test student and as an instructor, in Chrome and Safari. Visually compare each page with the surrounding Canvas UI.
-- **Coverage:** at least 90% lines on `src/lti/**`, `src/lib/**`, `src/github/**`; at least 80% overall.
+- **Also tested:** the launch page's Check status script, run in `node:vm` against a small fake DOM; the built server (`dist/server.js`) as a child process, for startup failures, `/healthz` and graceful shutdown; and the README's `mongosh` snippets, run unchanged against a seeded database (skipped where `mongosh` isn't installed; telemetry off).
+- **Coverage:** at least 90% lines on `src/lti/**`, `src/lib/**`, `src/github/**`; at least 80% overall. `vitest.config.ts` enforces these, so `npm run test:coverage` fails below them.
 - Write each test before or alongside the code it covers. A failing test is never deleted or skipped without approval.
 
 ## Boundaries
@@ -231,7 +242,7 @@ export function verifySignature({ method, url, params, consumerSecret }: VerifyI
 - **Always**
   - Check the OAuth signature, timestamp (±5 min) and nonce before reading or writing any data from a launch.
   - Build the signed URL from `PUBLIC_BASE_URL`, never from `Host` or `X-Forwarded-*`.
-  - Escape all interpolated HTML (go through `html.ts`, never string concatenation).
+  - Escape all interpolated HTML (go through `html.ts`, never string concatenation). The one unescaped path is `css()`, for the theme stylesheet inside `<style>`, and it refuses any text containing `<`.
   - Throw away GitHub access tokens right after `GET /user`.
   - Run `npm run typecheck && npm run lint && npm test` before every commit.
   - Update this spec before implementing anything that departs from it.
