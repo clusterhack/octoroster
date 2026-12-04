@@ -27,6 +27,19 @@ ${body}`,
   );
 }
 
+/**
+ * Shown to a user whose GitHub account is already linked to someone else.
+ * Never names the other user.
+ */
+export function accountInUsePage(githubLogin: string): SafeHtml {
+  return page(
+    "GitHub account already in use",
+    html`<h1>GitHub account already in use</h1>
+<p>The GitHub account <strong>${githubLogin}</strong> is already linked to another Canvas user, so it can't be linked to yours. Nothing was changed.</p>
+<p>This attempt has been recorded for course staff to review. If <strong>${githubLogin}</strong> is your GitHub account, contact course staff. Otherwise, close this tab and link your own account instead.</p>`,
+  );
+}
+
 export function cancelledPage(): SafeHtml {
   return page(
     "Sign-in cancelled",

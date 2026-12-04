@@ -11,6 +11,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { ObjectId } from "mongodb";
 import type { AppDeps } from "../app.js";
+import { recordLinkConflict } from "../db/linkConflicts.js";
 import {
   OAUTH_STATE_TTL_SECONDS,
   consumeOAuthState,
@@ -20,6 +21,7 @@ import { USERS, linkGithub, type UserDoc } from "../db/users.js";
 import { verifyToken } from "../lib/token.js";
 import { errorPage } from "../views/error.js";
 import {
+  accountInUsePage,
   alreadyLinkedPage,
   cancelledPage,
   linkedPage,
@@ -231,6 +233,30 @@ export function registerGithubRoutes(
           sameAccount ? 200 : 409,
           alreadyLinkedPage(result.github.login, sameAccount),
         );
+      }
+      case "conflict": {
+        await recordLinkConflict(
+          deps.db,
+          {
+            platformGuid: result.platformGuid,
+            github: account,
+            attemptedByUserId: pending.userId,
+            attemptedFromCourseId: pending.courseId,
+            existingUserId: result.existingUserId,
+          },
+          at,
+        );
+        request.log.warn(
+          {
+            userId: pending.userId,
+            courseId: pending.courseId,
+            existingUserId: result.existingUserId,
+            githubId: account.id,
+          },
+          "github: link conflict",
+        );
+        // The page never names the other user.
+        return sendPage(reply, 409, accountInUsePage(account.login));
       }
       case "unknown-user":
         return invalid("unknown-user");

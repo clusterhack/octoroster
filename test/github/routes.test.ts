@@ -1,21 +1,12 @@
-import { Writable } from "node:stream";
-import type { FastifyInstance } from "fastify";
 import type { Db, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildApp } from "../../src/app.js";
-import { ensureIndexes } from "../../src/db/client.js";
-import { recordLaunch } from "../../src/db/launches.js";
 import { OAUTH_STATES } from "../../src/db/oauthStates.js";
 import { linkGithub } from "../../src/db/users.js";
-import { createGithubClient, pkceChallenge } from "../../src/github/oauth.js";
-import { TOKEN_TTL_MS, signToken } from "../../src/lib/token.js";
+import { pkceChallenge } from "../../src/github/oauth.js";
+import { TOKEN_TTL_MS } from "../../src/lib/token.js";
 import { testConfig } from "../helpers/config.js";
-import { createTestDb, type TestDb } from "../helpers/db.js";
-import {
-  fakeGithub,
-  issuedTokenPattern,
-  type FakeGithub,
-} from "../helpers/github.js";
+import { issuedTokenPattern, type FakeGithub } from "../helpers/github.js";
+import { githubTestApp, type GithubTestApp } from "../helpers/githubApp.js";
 
 const NOW = new Date("2027-01-15T10:00:00Z");
 const config = testConfig();
@@ -23,121 +14,29 @@ const LINK_EXPIRED =
   "This link has expired. Please reopen Octoroster from your Canvas course to get a new one.";
 const OCTOCAT = { id: 583231, login: "octocat" };
 
-let testDb: TestDb;
+let t: GithubTestApp;
 let db: Db;
 let gh: FakeGithub;
-let app: FastifyInstance;
 let logLines: string[];
 
 beforeEach(async () => {
-  testDb = await createTestDb();
-  db = testDb.db;
-  await ensureIndexes(db);
-  gh = fakeGithub();
-  logLines = [];
-  const stream = new Writable({
-    write(chunk: Buffer, _enc, done) {
-      logLines.push(...chunk.toString("utf8").split("\n").filter(Boolean));
-      done();
-    },
-  });
-  app = buildApp({
-    db,
-    config,
-    logger: { stream },
-    now: () => NOW,
-    github: createGithubClient({
-      clientId: config.github.clientId,
-      clientSecret: config.github.clientSecret,
-      publicBaseUrl: config.publicBaseUrl,
-      fetch: gh.fetch,
-    }),
-  });
+  t = await githubTestApp(config, NOW);
+  ({ db, gh, logLines } = t);
 });
 
 afterEach(async () => {
-  await app.close();
-  await testDb.cleanup();
+  await t.cleanup();
 });
 
-/** A launched user, plus a link token for them. */
-async function launchedUser(login = "ts123", signedAt = NOW) {
-  const { user, course } = await recordLaunch(
-    db,
-    {
-      user: {
-        platformGuid: "guid-1",
-        canvasLoginId: login,
-        ltiUserId: `lti-${login}`,
-        canvasUserId: String(100000 + login.charCodeAt(login.length - 1)),
-        name: `User ${login}`,
-        givenName: null,
-        familyName: null,
-        email: null,
-        sourcedId: null,
-      },
-      course: {
-        platformGuid: "guid-1",
-        contextId: "ctx-1",
-        canvasCourseId: "7890",
-        title: "Intro",
-        label: null,
-      },
-      roles: ["Learner"],
-      extRoles: [],
-    },
-    NOW,
-  );
-  const token = signToken(
-    config.tokenSecret,
-    { userId: user._id.toHexString(), courseId: course._id.toHexString() },
-    { now: () => signedAt.getTime() },
-  );
-  return { user, course, token };
-}
-
-const getUser = (id: ObjectId) => db.collection("users").findOne({ _id: id });
-
-function start(token?: string) {
-  return app.inject({
-    method: "GET",
-    url:
-      token === undefined
-        ? "/github/start"
-        : `/github/start?t=${encodeURIComponent(token)}`,
-  });
-}
-
-/** Starts a sign-in and returns what the browser would carry onwards. */
-async function startedSignIn(token: string) {
-  const res = await start(token);
-  expect(res.statusCode, res.body).toBe(302);
-  const location = new URL(String(res.headers.location));
-  const setCookie = String(res.headers["set-cookie"]);
-  const cookie = setCookie.split(";")[0] ?? "";
-  return {
-    res,
-    location,
-    setCookie,
-    cookie,
-    state: location.searchParams.get("state") ?? "",
-  };
-}
-
-function callback(query: Record<string, string>, cookie?: string) {
-  return app.inject({
-    method: "GET",
-    url: `/github/callback?${new URLSearchParams(query).toString()}`,
-    headers: cookie === undefined ? {} : { cookie },
-  });
-}
-
-/** Runs start → GitHub → callback for a user signing in as `account`. */
-async function signIn(token: string, account = OCTOCAT, code = "code-1") {
-  const { state, cookie } = await startedSignIn(token);
-  gh.willSignIn(code, account);
-  return callback({ code, state }, cookie);
-}
+const launchedUser = (login = "ts123", signedAt = NOW) =>
+  t.launchedUser(login, { signedAt });
+const getUser = (id: ObjectId) => t.getUser(id);
+const start = (token?: string) => t.start(token);
+const startedSignIn = (token: string) => t.startedSignIn(token);
+const callback = (query: Record<string, string>, cookie?: string) =>
+  t.callback(query, cookie);
+const signIn = (token: string, account = OCTOCAT, code = "code-1") =>
+  t.signIn(token, account, code);
 
 describe("GET /github/start", () => {
   it("stores a state and redirects to GitHub with PKCE and the account picker", async () => {

@@ -70,6 +70,9 @@ describe("indexes", () => {
         key: i.key,
         unique: i.unique === true,
         ttl: i.expireAfterSeconds,
+        ...(i.partialFilterExpression && {
+          partial: i.partialFilterExpression,
+        }),
       }));
   }
 
@@ -91,9 +94,16 @@ describe("indexes", () => {
           unique: true,
           ttl: undefined,
         },
+        // No shared GitHub accounts; unlinked users don't take part.
+        {
+          key: { platformGuid: 1, "github.id": 1 },
+          unique: true,
+          ttl: undefined,
+          partial: { "github.id": { $exists: true } },
+        },
       ]),
     );
-    expect(await indexSummary("users")).toHaveLength(3);
+    expect(await indexSummary("users")).toHaveLength(4);
   });
 
   it("creates the spec's indexes on courses and enrollments", async () => {

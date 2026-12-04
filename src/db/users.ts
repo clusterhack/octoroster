@@ -1,4 +1,4 @@
-import type { Db, ObjectId } from "mongodb";
+import type { Collection, Db, ObjectId } from "mongodb";
 import type { GithubUser } from "../github/oauth.js";
 import type { LaunchUser } from "../lti/params.js";
 import {
@@ -43,6 +43,14 @@ export const userIndexes: CollectionIndexes = {
       key: { platformGuid: 1, canvasUserId: 1 },
       name: "platformGuid_canvasUserId",
       unique: true,
+    },
+    // No shared GitHub accounts: one user per GitHub id per platform.
+    // Partial, so the many unlinked users don't collide on a missing id.
+    {
+      key: { platformGuid: 1, "github.id": 1 },
+      name: "platformGuid_githubId",
+      unique: true,
+      partialFilterExpression: { "github.id": { $exists: true } },
     },
   ],
 };
@@ -126,13 +134,18 @@ export type LinkResult =
   | { status: "linked"; github: GithubLink }
   /** The user already had a link; it was left unchanged. */
   | { status: "already-linked"; github: GithubLink }
+  /** Another user on the platform has this GitHub account; nothing changed. */
+  | { status: "conflict"; platformGuid: string; existingUserId: ObjectId }
   | { status: "unknown-user" };
 
 /**
  * Links a GitHub account to a user who has none. This is the only code
  * that writes `github`, and it never overwrites or clears a link: the
  * update only matches while `github` is absent, so of two racing
- * callbacks exactly one wins.
+ * callbacks for one user exactly one wins. The unique
+ * (platformGuid, github.id) index makes the same true across users: of
+ * two users racing for one GitHub account, one links and the other gets
+ * a conflict.
  */
 export async function linkGithub(
   db: Db,
@@ -146,11 +159,23 @@ export async function linkGithub(
     login: account.login,
     linkedAt: now,
   };
-  const linked = await users.findOneAndUpdate(
-    { _id: userId, github: { $exists: false } },
-    { $set: { github, updatedAt: now } },
-    { returnDocument: "after" },
-  );
+
+  let linked: UserDoc | null;
+  try {
+    linked = await users.findOneAndUpdate(
+      { _id: userId, github: { $exists: false } },
+      { $set: { github, updatedAt: now } },
+      { returnDocument: "after" },
+    );
+  } catch (err) {
+    if (
+      !isDuplicateKeyError(err) ||
+      !duplicateKeyFields(err).includes("github.id")
+    ) {
+      throw err;
+    }
+    return conflictWith(users, userId, account.id);
+  }
   if (linked?.github) return { status: "linked", github: linked.github };
 
   const existing = await users.findOne(
@@ -163,4 +188,31 @@ export async function linkGithub(
     throw new Error("linkGithub: user has no link but the update missed");
   }
   return { status: "already-linked", github: existing.github };
+}
+
+/** After a duplicate-key error on github.id: who owns the account. */
+async function conflictWith(
+  users: Collection<UserDoc>,
+  userId: ObjectId,
+  githubId: number,
+): Promise<LinkResult> {
+  const me = await users.findOne(
+    { _id: userId },
+    { projection: { platformGuid: 1 } },
+  );
+  if (!me) return { status: "unknown-user" };
+  const owner = await users.findOne(
+    { platformGuid: me.platformGuid, "github.id": githubId },
+    { projection: { _id: 1 } },
+  );
+  if (!owner) {
+    // Only if the owner was unlinked by hand between the two queries; a
+    // retry from the user then succeeds.
+    throw new Error("linkGithub: GitHub account conflict without an owner");
+  }
+  return {
+    status: "conflict",
+    platformGuid: me.platformGuid,
+    existingUserId: owner._id,
+  };
 }

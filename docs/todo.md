@@ -303,12 +303,19 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **Description:** Add the unique partial `(platformGuid, github.id)` index and the `linkConflicts` collection and indexes. When `linkGithub` hits a duplicate key on `github.id` and the owner is a different user, insert a conflict record and show the refusal message, which doesn't name the owner.
 
 **Acceptance criteria:**
-- [ ] User B claiming A's GitHub account leaves B unlinked and A unchanged, and creates exactly one `linkConflicts` doc with the spec's fields (SC 10).
-- [ ] Two users racing for the same account (`Promise.all`) give exactly one link and one conflict. The same user re-linking their own account isn't a conflict.
-- [ ] B's page says the account is in use and the attempt was recorded for course staff, and contains neither A's name nor A's NetID.
+- [x] User B claiming A's GitHub account leaves B unlinked and A unchanged, and creates exactly one `linkConflicts` doc with the spec's fields (SC 10).
+- [x] Two users racing for the same account (`Promise.all`) give exactly one link and one conflict. The same user re-linking their own account isn't a conflict.
+- [x] B's page says the account is in use and the attempt was recorded for course staff, and contains neither A's name nor A's NetID.
 
 **Verification:**
-- [ ] `npx vitest run test/github`
+- [x] `npx vitest run test/github`
+
+**Done (2026-12-03).** 258 tests.
+- `users` gets the unique partial `(platformGuid, github.id)` index (`platformGuid_githubId`, partial on `github.id` existing, so unlinked users never collide). `linkConflicts` gets `(attemptedFromCourseId, attemptedAt)` and `(existingUserId)`; both registered in `ensureIndexes`.
+- `linkGithub` turns a duplicate key on `github.id` into `{ status: "conflict", platformGuid, existingUserId }`; the route inserts the conflict record (`recordLinkConflict`, the only writer, insert-only), logs ids only, and shows a `409` "already in use / recorded for course staff" page that names neither the owner nor their NetID.
+- `test/helpers/githubApp.ts`: the app-with-fake-GitHub setup and sign-in helpers, now shared by the route and conflict tests.
+- Mutation-checked: a non-unique or non-partial index, no conflict record, a page naming the owner, and a missed duplicate key all fail tests.
+- Deploying: the new unique index is built at startup. It would fail only if two users on the VM already shared a GitHub id, and no links exist there yet.
 
 **Dependencies:** Task 13
 **Files:** `src/db/linkConflicts.ts`, `src/db/users.ts`, `src/db/client.ts`, `src/github/routes.ts`, `test/github/conflicts.test.ts`
