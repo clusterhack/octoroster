@@ -275,13 +275,24 @@ Also: an example Nginx site (TLS termination, proxy to `127.0.0.1:4000`, **no** 
 **PKCE (added 2026-12-03, user decision):** GitHub's docs mark `code_challenge` "strongly recommended". `start` generates a random `codeVerifier` (32 random bytes, base64url: 43 characters), stores it in the `oauthStates` document, and the authorize URL gets `code_challenge` (base64url SHA-256 of the verifier, 43 characters) and `code_challenge_method=S256`. The callback sends `code_verifier` with the code. This extends the Task 12 client: `authorizeUrl(state, codeChallenge)` and `exchangeCode(code, codeVerifier)`.
 
 **Acceptance criteria:**
-- [ ] Happy path: `github.{id, login, linkedAt}` is stored, and a "you can close this tab" success page is shown (SC 6, server side).
-- [ ] An already-linked user: `start` refuses, and a callback leaves the link unchanged; both show the "contact course staff" message (SC 8). Two concurrent callbacks for the same user produce exactly one link.
-- [ ] PKCE: the authorize URL has `code_challenge` = base64url(SHA-256(verifier)) and `code_challenge_method=S256` (checked against the RFC 7636 Appendix B example), the stored state has the matching verifier, the token exchange sends it as `code_verifier`, and the verifier is never logged or shown.
-- [ ] Expired or tampered tokens, and unknown or reused `state` values, are rejected (SC 9). An expired or invalid token at `/github/start` gets a 401 page with exactly "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." (tested with a token just past the 30-minute TTL).
+- [x] Happy path: `github.{id, login, linkedAt}` is stored, and a "you can close this tab" success page is shown (SC 6, server side).
+- [x] An already-linked user: `start` refuses, and a callback leaves the link unchanged; both show the "contact course staff" message (SC 8). Two concurrent callbacks for the same user produce exactly one link.
+- [x] PKCE: the authorize URL has `code_challenge` = base64url(SHA-256(verifier)) and `code_challenge_method=S256` (checked against the RFC 7636 Appendix B example), the stored state has the matching verifier, the token exchange sends it as `code_verifier`, and the verifier is never logged or shown.
+- [x] Expired or tampered tokens, and unknown or reused `state` values, are rejected (SC 9). An expired or invalid token at `/github/start` gets a 401 page with exactly "This link has expired. Please reopen Octoroster from your Canvas course to get a new one." (tested with a token just past the 30-minute TTL).
 
 **Verification:**
-- [ ] `npx vitest run test/github/routes.test.ts`
+- [x] `npx vitest run test/github/routes.test.ts`
+
+**Sign-in cookie (added 2026-12-03, user decision):** `/github/start` sets `octoroster_oauth=<state>` (`HttpOnly`, `SameSite=Lax`, `Path=/github`, `Max-Age=600`, `Secure` on https) in the top-level GitHub tab, and `/github/callback` refuses (400) a state that doesn't match it, without consuming the state or touching another sign-in's cookie. This closes OAuth login CSRF: without it, someone could send their own authorize link to a victim and get the victim's GitHub account linked to the sender. The Canvas iframe still uses no cookies; SC 11 is reworded to "no third-party cookies".
+
+**Done (2026-12-03).** 249 tests; `src/github` 98% lines.
+- `src/db/oauthStates.ts`: `createOAuthState` (32-byte random state + PKCE pair) and `consumeOAuthState` (atomic `findOneAndDelete`, also rejecting states past the TTL before MongoDB's TTL monitor removes them). Unique `state` and 10-minute TTL indexes, registered in `ensureIndexes`.
+- `src/db/users.ts` `linkGithub`: the only writer of `github`, matching `{ _id, github: { $exists: false } }`; returns `linked`, `already-linked` (with the existing link) or `unknown-user`.
+- `src/github/oauth.ts`: `createPkcePair`/`pkceChallenge`, checked against the RFC 7636 Appendix B example (I first recalled the example wrongly; the RFC text and an independent Python computation settled it).
+- `src/github/routes.ts` and `src/views/github.ts`; status codes as in the SPEC routes table. GitHub's `error=access_denied` gives a "cancelled" page; other authorize errors and GitHub failures a 502 "try again"; a rejected code a 400.
+- `sendPage` moved to `src/views/layout.ts` and now also sends `Referrer-Policy: no-referrer` (URLs here carry tokens and codes).
+- `test/helpers/github.ts`: a fake GitHub (token exchange and `/user`) so the real client, including PKCE, runs end to end.
+- Mutation-checked: no cookie check, a `github` update without `$exists: false`, an exchange without the verifier, consuming the state before the cookie check, and logging the code all fail tests.
 
 **Dependencies:** Tasks 8, 12
 **Files:** `src/github/routes.ts`, `src/github/oauth.ts` (PKCE parameters), `src/db/oauthStates.ts`, `src/db/users.ts` (add `linkGithub`), `src/views/callback.ts`, `test/github/routes.test.ts`

@@ -1,4 +1,5 @@
 import type { Db, ObjectId } from "mongodb";
+import type { GithubUser } from "../github/oauth.js";
 import type { LaunchUser } from "../lti/params.js";
 import {
   duplicateKeyFields,
@@ -119,4 +120,47 @@ export async function upsertUser(
     if (!isDuplicateKeyError(err)) throw err;
     throw new IdentityMismatchError(clashField(duplicateKeyFields(err)));
   }
+}
+
+export type LinkResult =
+  | { status: "linked"; github: GithubLink }
+  /** The user already had a link; it was left unchanged. */
+  | { status: "already-linked"; github: GithubLink }
+  | { status: "unknown-user" };
+
+/**
+ * Links a GitHub account to a user who has none. This is the only code
+ * that writes `github`, and it never overwrites or clears a link: the
+ * update only matches while `github` is absent, so of two racing
+ * callbacks exactly one wins.
+ */
+export async function linkGithub(
+  db: Db,
+  userId: ObjectId,
+  account: GithubUser,
+  now: Date,
+): Promise<LinkResult> {
+  const users = db.collection<UserDoc>(USERS);
+  const github: GithubLink = {
+    id: account.id,
+    login: account.login,
+    linkedAt: now,
+  };
+  const linked = await users.findOneAndUpdate(
+    { _id: userId, github: { $exists: false } },
+    { $set: { github, updatedAt: now } },
+    { returnDocument: "after" },
+  );
+  if (linked?.github) return { status: "linked", github: linked.github };
+
+  const existing = await users.findOne(
+    { _id: userId },
+    { projection: { github: 1 } },
+  );
+  if (!existing) return { status: "unknown-user" };
+  if (!existing.github) {
+    // Unreachable: the update only fails to match when github exists.
+    throw new Error("linkGithub: user has no link but the update missed");
+  }
+  return { status: "already-linked", github: existing.github };
 }

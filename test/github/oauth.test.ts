@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   GithubOAuthError,
   createGithubClient,
+  createPkcePair,
+  pkceChallenge,
   type FetchLike,
 } from "../../src/github/oauth.js";
 
@@ -11,6 +13,8 @@ const CLIENT_SECRET = "test-client-secret-value";
 const BASE = "https://octoroster.example.edu";
 const CODE = "gh-code-1234567890";
 const TOKEN = "gho_testAccessToken0123456789";
+const VERIFIER = "pkceVerifierTestValue0123456789abcdefghijkl";
+const CHALLENGE = "challengeTestValue0123456789abcdefghijklmn";
 
 interface Call {
   url: string;
@@ -47,7 +51,9 @@ function client(fetch: FetchLike) {
  * Fragments of the secrets: a leak can be partial (JSON parse errors quote
  * about 10 characters around the failure, e.g. "gho_testAc").
  */
-const SECRET_FRAGMENTS = [CODE, CLIENT_SECRET, TOKEN].map((v) => v.slice(0, 8));
+const SECRET_FRAGMENTS = [CODE, CLIENT_SECRET, TOKEN, VERIFIER].map((v) =>
+  v.slice(0, 8),
+);
 
 function expectNoSecrets(err: unknown): void {
   const text = errorText(err);
@@ -75,10 +81,32 @@ async function caught(promise: Promise<unknown>): Promise<GithubOAuthError> {
   throw new Error("expected the call to fail");
 }
 
+describe("PKCE", () => {
+  it("matches the RFC 7636 Appendix B example", () => {
+    expect(pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")).toBe(
+      "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    );
+  });
+
+  it("creates a fresh 43-character base64url verifier and its challenge", () => {
+    const a = createPkcePair();
+    const b = createPkcePair();
+    for (const { verifier, challenge } of [a, b]) {
+      expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(challenge).toBe(pkceChallenge(verifier));
+      expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    }
+    expect(a.verifier).not.toBe(b.verifier);
+  });
+});
+
 describe("authorizeUrl", () => {
   it("has client_id, redirect_uri, state and prompt, and no scope", () => {
     const url = new URL(
-      client(stubFetch(() => json({})).fetch).authorizeUrl("st&ate=1"),
+      client(stubFetch(() => json({})).fetch).authorizeUrl(
+        "st&ate=1",
+        CHALLENGE,
+      ),
     );
     expect(url.origin + url.pathname).toBe(
       "https://github.com/login/oauth/authorize",
@@ -90,6 +118,8 @@ describe("authorizeUrl", () => {
       // Always show GitHub's account picker, so students see which account
       // they are about to link (it can't be changed afterwards).
       prompt: "select_account",
+      code_challenge: CHALLENGE,
+      code_challenge_method: "S256",
     });
     expect(url.searchParams.has("scope")).toBe(false);
   });
@@ -100,7 +130,7 @@ describe("exchangeCode", () => {
     const { fetch, calls } = stubFetch(() =>
       json({ access_token: TOKEN, token_type: "bearer", scope: "" }),
     );
-    expect(await client(fetch).exchangeCode(CODE)).toBe(TOKEN);
+    expect(await client(fetch).exchangeCode(CODE, VERIFIER)).toBe(TOKEN);
 
     expect(calls).toHaveLength(1);
     const [call] = calls;
@@ -117,6 +147,7 @@ describe("exchangeCode", () => {
       client_id: CLIENT_ID,
       client_secret: CLIENT_SECRET,
       code: CODE,
+      code_verifier: VERIFIER,
       redirect_uri: `${BASE}/github/callback`,
     });
     expect(call?.init.signal).toBeInstanceOf(AbortSignal);
@@ -130,7 +161,7 @@ describe("exchangeCode", () => {
         error_uri: "https://docs.github.com/...",
       }),
     );
-    const err = await caught(client(fetch).exchangeCode(CODE));
+    const err = await caught(client(fetch).exchangeCode(CODE, VERIFIER));
     expect(err.kind).toBe("bad-code");
     expect(err.githubError).toBe("bad_verification_code");
   });
@@ -139,14 +170,14 @@ describe("exchangeCode", () => {
     const { fetch } = stubFetch(() =>
       json({ error: "incorrect_client_credentials" }),
     );
-    const err = await caught(client(fetch).exchangeCode(CODE));
+    const err = await caught(client(fetch).exchangeCode(CODE, VERIFIER));
     expect(err.kind).toBe("oauth-error");
     expect(err.githubError).toBe("incorrect_client_credentials");
   });
 
   it("turns a non-200 status into an http error", async () => {
     const { fetch } = stubFetch(() => json({ message: "oops" }, 502));
-    const err = await caught(client(fetch).exchangeCode(CODE));
+    const err = await caught(client(fetch).exchangeCode(CODE, VERIFIER));
     expect(err.kind).toBe("http");
     expect(err.status).toBe(502);
   });
@@ -158,7 +189,7 @@ describe("exchangeCode", () => {
     ["a JSON array", () => json([TOKEN])],
   ])("turns a response with %s into a malformed error", async (_l, make) => {
     const { fetch } = stubFetch(make);
-    const err = await caught(client(fetch).exchangeCode(CODE));
+    const err = await caught(client(fetch).exchangeCode(CODE, VERIFIER));
     expect(err.kind).toBe("malformed");
   });
 
@@ -166,7 +197,7 @@ describe("exchangeCode", () => {
     const { fetch } = stubFetch(() => {
       throw new TypeError(`fetch failed for ${CODE}`);
     });
-    const err = await caught(client(fetch).exchangeCode(CODE));
+    const err = await caught(client(fetch).exchangeCode(CODE, VERIFIER));
     expect(err.kind).toBe("network");
   });
 
@@ -188,13 +219,13 @@ describe("exchangeCode", () => {
     ];
     for (const respond of responses) {
       const { fetch } = stubFetch(respond);
-      expectNoSecrets(await caught(client(fetch).exchangeCode(CODE)));
+      expectNoSecrets(await caught(client(fetch).exchangeCode(CODE, VERIFIER)));
     }
   });
 
   it("reports an unrecognizable error code as unknown", async () => {
     const { fetch } = stubFetch(() => json({ error: "Bad Thing <b>" }));
-    const err = await caught(client(fetch).exchangeCode(CODE));
+    const err = await caught(client(fetch).exchangeCode(CODE, VERIFIER));
     expect(err.kind).toBe("oauth-error");
     expect(err.githubError).toBe("unknown");
   });

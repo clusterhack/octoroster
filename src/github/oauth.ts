@@ -6,6 +6,8 @@
 // status, GitHub's error code), never codes, secrets, tokens or response
 // text.
 
+import { createHash, randomBytes } from "node:crypto";
+
 const AUTHORIZE_URL = "https://github.com/login/oauth/authorize";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
 const USER_URL = "https://api.github.com/user";
@@ -58,6 +60,20 @@ export class GithubOAuthError extends Error {
   }
 }
 
+/** PKCE S256 challenge for a verifier (RFC 7636 §4.2). */
+export function pkceChallenge(verifier: string): string {
+  return createHash("sha256").update(verifier, "ascii").digest("base64url");
+}
+
+/**
+ * A fresh PKCE pair. The verifier is 32 random bytes in base64url (43
+ * characters, the RFC 7636 minimum length and its recommended source).
+ */
+export function createPkcePair(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(32).toString("base64url");
+  return { verifier, challenge: pkceChallenge(verifier) };
+}
+
 export interface GithubUser {
   id: number;
   login: string;
@@ -72,9 +88,9 @@ export interface GithubClientOptions {
 }
 
 export interface GithubClient {
-  authorizeUrl(state: string): string;
-  /** Exchanges a callback code for an access token. */
-  exchangeCode(code: string): Promise<string>;
+  authorizeUrl(state: string, codeChallenge: string): string;
+  /** Exchanges a callback code (plus its PKCE verifier) for a token. */
+  exchangeCode(code: string, codeVerifier: string): Promise<string>;
   /** Reads the token's user. */
   fetchUser(token: string): Promise<GithubUser>;
 }
@@ -126,7 +142,7 @@ export function createGithubClient(options: GithubClientOptions): GithubClient {
   const redirectUri = `${options.publicBaseUrl}/github/callback`;
 
   return {
-    authorizeUrl(state) {
+    authorizeUrl(state, codeChallenge) {
       const url = new URL(AUTHORIZE_URL);
       url.searchParams.set("client_id", options.clientId);
       url.searchParams.set("redirect_uri", redirectUri);
@@ -135,10 +151,13 @@ export function createGithubClient(options: GithubClientOptions): GithubClient {
       // they are about to link: a link can't be changed afterwards. The
       // callback still trusts only the user /user returns.
       url.searchParams.set("prompt", "select_account");
+      // PKCE: a stolen code is useless without the verifier we keep.
+      url.searchParams.set("code_challenge", codeChallenge);
+      url.searchParams.set("code_challenge_method", "S256");
       return url.href;
     },
 
-    async exchangeCode(code) {
+    async exchangeCode(code, codeVerifier) {
       const body = await request(fetch, TOKEN_URL, {
         method: "POST",
         headers: {
@@ -149,6 +168,7 @@ export function createGithubClient(options: GithubClientOptions): GithubClient {
           client_id: options.clientId,
           client_secret: options.clientSecret,
           code,
+          code_verifier: codeVerifier,
           redirect_uri: redirectUri,
         }).toString(),
       });

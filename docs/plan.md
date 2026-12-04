@@ -73,7 +73,7 @@ T1 scaffold
 
 ### Phase 3: GitHub linking
 - [x] Task 12: GitHub OAuth client (authorize URL, code exchange, `/user`)
-- [ ] Task 13: `/github/start` and `/github/callback` (link, lock, already-linked)
+- [x] Task 13: `/github/start` and `/github/callback` (link, lock, already-linked)
 - [ ] Task 14: Link conflicts (refuse shared accounts, record incident)
 - [ ] Task 15: `/api/link-status` and the "Check status" button
 

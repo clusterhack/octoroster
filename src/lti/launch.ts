@@ -3,15 +3,15 @@
 // Checks run cheapest-first, and the nonce (the only check that writes) runs
 // last, so forged launches cannot fill the nonce collection.
 
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance } from "fastify";
 import type { AppDeps } from "../app.js";
 import { recordLaunch } from "../db/launches.js";
 import { recordNonce } from "../db/nonces.js";
 import { IdentityMismatchError } from "../db/users.js";
-import type { SafeHtml } from "../lib/html.js";
 import { signToken } from "../lib/token.js";
 import { errorPage } from "../views/error.js";
 import { launchPage } from "../views/launch.js";
+import { sendPage } from "../views/layout.js";
 import { verifySignature, type OAuthParams } from "./oauth1.js";
 import { parseLaunch } from "./params.js";
 
@@ -30,14 +30,6 @@ export const MESSAGES = {
   identityMismatch:
     "Your Canvas account doesn't match the record Octoroster already has for you. Please contact course staff.",
 } as const;
-
-function sendPage(reply: FastifyReply, status: number, body: SafeHtml) {
-  return reply
-    .code(status)
-    .header("content-type", "text/html; charset=utf-8")
-    .header("cache-control", "no-store")
-    .send(String(body));
-}
 
 export function registerLaunchRoute(app: FastifyInstance, deps: AppDeps): void {
   const now = deps.now ?? (() => new Date());

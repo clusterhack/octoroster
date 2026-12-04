@@ -6,6 +6,8 @@ import Fastify, {
 } from "fastify";
 import type { Db } from "mongodb";
 import type { Config } from "./config.js";
+import { createGithubClient, type GithubClient } from "./github/oauth.js";
+import { registerGithubRoutes } from "./github/routes.js";
 import { registerConfigXmlRoute } from "./lti/configXml.js";
 import { registerLaunchRoute } from "./lti/launch.js";
 
@@ -21,6 +23,8 @@ export interface AppDeps {
   logger?: false | LoggerOptions;
   /** Clock, injectable for tests. Defaults to the real time. */
   now?: () => Date;
+  /** GitHub OAuth client, injectable for tests. Built from config if absent. */
+  github?: GithubClient;
 }
 
 /** Strips the query string: it can carry link tokens, OAuth codes and state. */
@@ -74,6 +78,16 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerConfigXmlRoute(app, deps);
   registerLaunchRoute(app, deps);
+  registerGithubRoutes(app, {
+    ...deps,
+    github:
+      deps.github ??
+      createGithubClient({
+        clientId: deps.config.github.clientId,
+        clientSecret: deps.config.github.clientSecret,
+        publicBaseUrl: deps.config.publicBaseUrl,
+      }),
+  });
 
   return app;
 }

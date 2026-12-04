@@ -1,3 +1,4 @@
+import type { FastifyReply } from "fastify";
 import { html, type SafeHtml } from "../lib/html.js";
 
 // Minimal placeholder styling; the Rutgers Canvas theme replaces it in
@@ -29,4 +30,22 @@ ${body}
 </body>
 </html>
 `;
+}
+
+/**
+ * Sends an HTML page. Pages can contain link tokens, and their URLs can
+ * carry tokens or OAuth codes, so nothing is cached and no Referer is sent
+ * to other sites.
+ */
+export function sendPage(
+  reply: FastifyReply,
+  status: number,
+  body: SafeHtml,
+): FastifyReply {
+  return reply
+    .code(status)
+    .header("content-type", "text/html; charset=utf-8")
+    .header("cache-control", "no-store")
+    .header("referrer-policy", "no-referrer")
+    .send(String(body));
 }

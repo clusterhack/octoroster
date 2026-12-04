@@ -9,6 +9,7 @@ import type { CollectionIndexes } from "./util.js";
 import { courseIndexes } from "./courses.js";
 import { enrollmentIndexes } from "./enrollments.js";
 import { nonceIndexes } from "./nonces.js";
+import { oauthStateIndexes } from "./oauthStates.js";
 import { userIndexes } from "./users.js";
 
 /**
@@ -68,6 +69,7 @@ const INDEXES: readonly CollectionIndexes[] = [
   courseIndexes,
   enrollmentIndexes,
   nonceIndexes,
+  oauthStateIndexes,
 ];
 
 /** Creates all indexes. Safe to run on every startup (idempotent). */
