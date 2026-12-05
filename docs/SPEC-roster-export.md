@@ -85,7 +85,7 @@ The route is new; Canvas and GitHub don't know about it, and the Nginx `location
 
 ### Launch page
 
-For course staff only, a **Course roster** section after the user's own details:
+For course staff only, a **Course roster** section after the user's own details, below a horizontal rule (`<hr>`) that sets the staff-only part of the page apart from what every user sees:
 
 - "_N_ students have linked a GitHub account. _M_ students opened Octoroster but haven't linked one." (counts for this course, with the same student rule as the file; singular forms for 1).
 - "Students who haven't opened Octoroster aren't listed. The file includes only students with a linked account."

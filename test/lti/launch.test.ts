@@ -109,7 +109,7 @@ describe("valid launch", () => {
     expect(notice).toBeLessThan(button);
     const text = page.slice(notice, button);
     expect(text).toContain("30 minutes");
-    expect(text).toContain("reopen Octoroster from Canvas");
+    expect(text).toContain("reopen this page from Canvas for a fresh link");
     expect(text).toContain("only be changed by course staff");
     expect(text).toContain("close the GitHub tab");
   });
@@ -260,8 +260,11 @@ describe("Course roster section", () => {
     expect(page).toMatch(
       /<form class="actions" method="post" action="\/roster\.csv" target="_blank" rel="noopener">\n<input type="hidden" name="t" value="[^"]+">\n<button type="submit" class="button">Download roster \(CSV\)<\/button>\n<\/form>/,
     );
-    // The section comes after the user's own details.
-    expect(page.indexOf("Course roster")).toBeGreaterThan(
+    // The section comes after the user's own details, below one rule
+    // that sets the staff-only part of the page apart.
+    expect(page).toContain('\n<hr>\n<section aria-labelledby="course-roster">');
+    expect(page.match(/<hr\b/g)).toHaveLength(1);
+    expect(page.indexOf("<hr>")).toBeGreaterThan(
       page.indexOf("<dt>GitHub account</dt>"),
     );
   });
@@ -355,6 +358,7 @@ describe("Course roster section", () => {
     expect(page).not.toContain("roster.csv");
     expect(page).not.toMatch(/name="t"/);
     expect(page).not.toContain("<form");
+    expect(page).not.toMatch(/<hr\b/);
   });
 
   it("doesn't change a student's page", async () => {

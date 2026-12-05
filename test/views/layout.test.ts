@@ -216,6 +216,15 @@ describe("the launch page's Course roster section", () => {
     const html = String(launchPage({ user, course, roles: [], token: "t" }));
     expect(html).not.toContain("Course roster");
     expect(html).not.toContain("<form");
+    expect(html).not.toMatch(/<hr\b/);
+  });
+});
+
+describe("the rule above staff-only sections", () => {
+  it("is a flat line in the theme's rule color", () => {
+    expect(themeSource).toMatch(
+      /\nhr \{\s*margin: 1\.5rem 0;\s*border: 0;\s*border-top: 1px solid var\(--rule-color\);\s*\}/,
+    );
   });
 });
 

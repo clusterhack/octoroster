@@ -52,6 +52,10 @@
      is 3.74:1, below WCAG AA (4.5:1), so error text uses --text-color. */
   --error-accent: #e62429;
   --box-radius: 6px; /* .alert border-radius */
+
+  /* Not read from Canvas: the rule above staff-only sections. A gray with
+     3:1 contrast on --background, so the line stays visible. */
+  --rule-color: #8b969e;
 }
 
 /* The hidden attribute wins over the display values below. */
@@ -130,6 +134,13 @@ button,
 .button-primary:hover {
   background: var(--brand-primary-hover);
   color: var(--brand-primary-text);
+}
+
+/* Sets the staff-only part of the launch page apart. */
+hr {
+  margin: 1.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--rule-color);
 }
 
 /* A row of buttons, centered in the page. The margin is a paragraph's,
