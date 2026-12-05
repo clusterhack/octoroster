@@ -21,16 +21,18 @@ Every task also has to meet the standing bar:
 
 **Acceptance criteria:**
 
-- [ ] `toCsv(header, rows)` ends every line, the last one included, with CRLF.
+- [x] `toCsv(header, rows)` ends every line, the last one included, with CRLF.
   - A `null` cell is empty, and numbers are written as plain digits.
   - A field containing a comma, double quote, CR or LF is wrapped in double quotes, with inner quotes doubled.
   - A header-only call gives one line.
-- [ ] A string field starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'`. Neutralizing happens before quoting, so `=1,2` becomes `"'=1,2"`. Number fields are never changed.
-- [ ] Non-ASCII text passes through unchanged, and no byte-order mark is added.
+- [x] A string field starting with `=`, `+`, `-`, `@`, a tab or a CR gets a leading `'`. Neutralizing happens before quoting, so `=1,2` becomes `"'=1,2"`. Number fields are never changed.
+- [x] Non-ASCII text passes through unchanged, and no byte-order mark is added.
 
 **Verification:**
 
-- [ ] `npx vitest run test/lib/csv.test.ts`. Expected strings cover each rule. A round-trip test feeds tricky fields to Python's standard `csv` module and gets them back (skipped visibly if `python3` isn't installed, like the `mongosh` tests).
+- [x] `npx vitest run test/lib/csv.test.ts`. Expected strings cover each rule. A round-trip test feeds tricky fields to Python's standard `csv` module and gets them back (skipped visibly if `python3` isn't installed, like the `mongosh` tests).
+
+**Done (2026-12-04).** 24 tests; `src/lib/csv.ts` 100% covered. The Python round-trip runs here (Python 3.14). Beyond the criteria: a row whose length differs from the header's, or a non-finite number, throws, which catches programming errors early. Mutation-checked: dropping the neutralization, the tab/CR starts, CR quoting, quote doubling, CRLF or the length check each fails tests.
 
 **Dependencies:** None
 **Files:** `src/lib/csv.ts`, `test/lib/csv.test.ts`
