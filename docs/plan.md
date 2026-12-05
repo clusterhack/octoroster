@@ -80,9 +80,9 @@ T20 roster/names.ts ──────────┤
 
 ### Checkpoint V2-B: Real Canvas (human-assisted)
 
-- [ ] Deployed to the VM; the `courseId` index exists on `enrollments`
-- [ ] In the Rutgers sandbox, in Chrome and Safari: an instructor sees the section and downloads the file from inside the iframe; a test student sees no section (SC 1, 9)
-- [ ] Human review
+- [x] Deployed to the VM; the `courseId` index exists on `enrollments`
+- [x] In the Rutgers sandbox, in Chrome: an instructor sees the section and downloads the file from inside the iframe; a test student sees no section (SC 1, 9). Safari and a TA were not checked (skipped by the user, 2026-12-05).
+- [x] Human review
 
 ### Phase 4: Completion
 

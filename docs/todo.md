@@ -289,12 +289,18 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
 
 ### Checkpoint V2-B: Real Canvas (human-assisted)
 
-- [ ] The user deploys to the VM. After startup, `db.enrollments.getIndexes()` shows `courseId`.
-- [ ] In the Rutgers sandbox, in Chrome and in Safari:
+- [x] The user deploys to the VM. After startup, `db.enrollments.getIndexes()` shows `courseId`.
+- [x] In the Rutgers sandbox, in Chrome (Safari skipped; see below):
   - an instructor sees the section with correct counts and downloads the file from inside the iframe (SC 1, 9);
   - the test student sees no section and links as before (SC 11).
-  - If a TA account is available, the TA sees the section too.
-- [ ] Human review
+  - If a TA account is available, the TA sees the section too. (Skipped.)
+- [x] Human review
+
+**Done (2026-12-05), in Chrome only.**
+- **Deploy and index:** the user deployed, and `enrollments` has the `courseId` index.
+- **Instructor, in Chrome:** saw the Course roster section with counts matching the sandbox course, and downloaded the file from inside the Canvas iframe. The form `POST` in a new tab works there.
+- **Test student:** sees no section and links as before.
+- **Not checked:** Safari and a TA account, both skipped by the user. SC 9 is met for Chrome only.
 
 ## Phase 4: Completion
 
