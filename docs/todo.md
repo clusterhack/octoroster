@@ -234,10 +234,18 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
 
 ### Checkpoint V2-A: Local end to end (human-assisted)
 
-- [ ] `npm run typecheck && npm run lint && npm run test:coverage` pass. `src/roster/**` is at 90% or more, and the other targets still hold.
-- [ ] `npm run dev`, then `scripts/dev-launch.ts` as an instructor of a course with linked students (from the V1 dev GitHub app). The page shows the right counts. "Download roster (CSV)" saves `octoroster-<id>-<date>.csv`, whose rows match the database, and the browser's downloads list shows `/roster.csv` with no token.
-- [ ] That file uploads to a Classroom50 test classroom through web "Upload roster" ("Roster CSV"). Every row is matched to its GitHub account, and nothing is blocked (SC 8).
-- [ ] Human review
+- [x] `npm run typecheck && npm run lint && npm run test:coverage` pass. `src/roster/**` is at 90% or more, and the other targets still hold.
+- [x] `npm run dev`, then `scripts/dev-launch.ts` as an instructor of a course with linked students (from the V1 dev GitHub app). The page shows the right counts. "Download roster (CSV)" saves `octoroster-<id>-<date>.csv`, whose rows match the database, and the browser's downloads list shows `/roster.csv` with no token.
+- [x] That file uploads to a Classroom50 test classroom through web "Upload roster" ("Roster CSV"). Every row is matched to its GitHub account, and nothing is blocked (SC 8).
+- [x] Human review
+
+**Done (2026-12-05).**
+- **Checks:** `npm run test:coverage` passes, with 481 tests and 100% lines on `src/roster`.
+- **Index:** starting the dev server created `enrollments.courseId` on the existing dev database.
+- **Dev course state:** one linked student (`stu1`, a real GitHub test account) and three unlinked ones (`alice`, `bob`, `stu2`).
+- **Download:** `octoroster-2579814583-2026-12-05.csv` matches a fresh `rosterCsv(loadRoster())` byte for byte. It is UTF-8 with no BOM and CRLF line endings, and "ÉLODIE o'brien-SMITH" was exported as "Élodie" / "O'Brien-Smith".
+- **Upload:** the user uploaded it to a Classroom50 test classroom (web "Upload roster", "Roster CSV") without problems (SC 8).
+- **Logs:** request logs record `/roster.csv` without a query string, and no roster event logged a student detail.
 
 ## Phase 3: Docs and rollout
 

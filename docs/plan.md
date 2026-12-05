@@ -69,10 +69,10 @@ T20 roster/names.ts ──────────┤
 
 ### Checkpoint V2-A: Local end to end (human-assisted)
 
-- [ ] `npm run typecheck && npm run lint && npm run test:coverage` pass (including `src/roster/**` at 90% or more)
-- [ ] Local dev launch as an instructor shows the counts; the downloaded file matches the spec
-- [ ] That file is accepted by Classroom50's web "Upload roster" in a test classroom (SC 8)
-- [ ] Human review
+- [x] `npm run typecheck && npm run lint && npm run test:coverage` pass (including `src/roster/**` at 90% or more)
+- [x] Local dev launch as an instructor shows the counts; the downloaded file matches the spec
+- [x] That file is accepted by Classroom50's web "Upload roster" in a test classroom (SC 8)
+- [x] Human review
 
 ### Phase 3: Docs and rollout
 
