@@ -100,32 +100,41 @@ Every task also has to meet the standing bar:
 
 - `loadRoster(db, courseId)`: the course's students who have a GitHub link, sorted by NetID.
 - `rosterCounts(db, courseId)`: `{ linked, unlinked }` students.
-- `rosterRows(users)`: the CSV text, built with `toCsv` and `exportNames`.
+- `rosterCsv(students)`: the CSV text, built with `toCsv` and `exportNames`.
 - `rosterFilename(course, now)`.
 
 **Acceptance criteria:**
 
-- [ ] `ensureIndexes()` creates `enrollments` `{ courseId: 1 }` named `courseId`, next to the unique `userId_courseId`. Running it on a database that has only the V1 indexes adds the new one and fails on nothing (SC 12).
-- [ ] `loadRoster` returns only students (`isStudent`) enrolled in that course who have a `github` link, sorted by `canvasLoginId` in code-unit order. It leaves out:
+- [x] `ensureIndexes()` creates `enrollments` `{ courseId: 1 }` named `courseId`, next to the unique `userId_courseId`. Running it on a database that has only the V1 indexes adds the new one and fails on nothing (SC 12).
+- [x] `loadRoster` returns only students (`isStudent`) enrolled in that course who have a `github` link, sorted by `canvasLoginId` in code-unit order. It leaves out:
   - unlinked students;
   - staff and observers;
   - users enrolled only in other courses.
 
   A user enrolled in two courses appears only where they're a student (SC 3).
-- [ ] `rosterCounts` counts with the same student rule, so `linked` always equals `loadRoster(...).length`.
-- [ ] `rosterRows` builds the CSV:
+- [x] `rosterCounts` counts with the same student rule, so `linked` always equals `loadRoster(...).length`.
+- [x] `rosterCsv` builds the CSV:
   - Its header is `netid,github_id,username,first_name,last_name,email`.
   - Cells are mapped as in the spec's table, and a `null` email is blank.
   - With no students, it is header-only.
-- [ ] `rosterFilename`:
+- [x] `rosterFilename`:
   - is `octoroster-<canvasCourseId>-<YYYY-MM-DD>.csv`, with the UTC date;
   - is `octoroster-roster-<YYYY-MM-DD>.csv` when `canvasCourseId` is `null`.
 
 **Verification:**
 
-- [ ] `npx vitest run test/roster/export.test.ts test/db/launch-persistence.test.ts`
+- [x] `npx vitest run test/roster/export.test.ts test/db/launch-persistence.test.ts`
   - A seeded database holds two courses with students, a TA, an instructor, an observer, and unlinked and cross-enrolled users, all made through `recordLaunch` and `linkGithub`.
   - The index test asserts both `enrollments` indexes. A V1-only database gains the new one.
+
+**Done (2026-12-04).** 14 tests in `test/roster/export.test.ts`, plus 2 index tests in `test/db/launch-persistence.test.ts`.
+- **Seed data:** two courses, with linked and unlinked students, a TA, an instructor, an observer, a designer who is also a learner, and a user who is a student in one course and an instructor in the other.
+- **Roles:** a relaunch with new roles changes the roster.
+- **Query plan:** an `explain()` test checks that a course's enrollments are found through the `courseId` index (`IXSCAN`, no `COLLSCAN`), and it fails without the index.
+- **Upgrade:** a database with only the V1 `enrollments` index gains `courseId` from `ensureIndexes()`, and its data is kept.
+- **Rename:** `rosterRows` became `rosterCsv`, because it returns the whole CSV text. The spec, plan and this list are updated to match.
+- **Smaller reads:** the users query reads only the six fields the export needs.
+- **Mutation checks:** each of these fails tests: no student filter, unlinked students included, no sort, a locale-aware sort, a wrong unlinked count, first and last names swapped, email dropped, a local-time date in the file name, no `roster` fallback, and no index.
 
 **Dependencies:** Tasks 18, 19, 20
 **Files:** `src/db/enrollments.ts`, `src/roster/export.ts`, `test/roster/export.test.ts`, `test/db/launch-persistence.test.ts`

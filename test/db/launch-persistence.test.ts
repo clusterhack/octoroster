@@ -1,5 +1,6 @@
 import type { Db } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ensureIndexes } from "../../src/db/client.js";
 import { recordLaunch } from "../../src/db/launches.js";
 import { recordNonce } from "../../src/db/nonces.js";
 import { IdentityMismatchError, upsertUser } from "../../src/db/users.js";
@@ -112,7 +113,32 @@ describe("indexes", () => {
     ]);
     expect(await indexSummary("enrollments")).toEqual([
       { key: { userId: 1, courseId: 1 }, unique: true, ttl: undefined },
+      // V2: a course's enrollments, for the roster export and counts.
+      { key: { courseId: 1 }, unique: false, ttl: undefined },
     ]);
+  });
+
+  it("adds the V2 courseId index to a database that has V1's", async () => {
+    const v1 = await createTestDb();
+    try {
+      const enrollments = v1.db.collection("enrollments");
+      await enrollments.dropIndex("courseId");
+      await enrollments.insertOne({ userId: 1, courseId: 2 });
+      expect((await enrollments.indexes()).map((i) => i.name).sort()).toEqual([
+        "_id_",
+        "userId_courseId",
+      ]);
+
+      await ensureIndexes(v1.db);
+      expect((await enrollments.indexes()).map((i) => i.name).sort()).toEqual([
+        "_id_",
+        "courseId",
+        "userId_courseId",
+      ]);
+      expect(await enrollments.countDocuments()).toBe(1);
+    } finally {
+      await v1.cleanup();
+    }
   });
 
   it("creates the unique and 10-minute TTL indexes on ltiNonces", async () => {

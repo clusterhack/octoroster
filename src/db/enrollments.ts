@@ -20,6 +20,8 @@ export const enrollmentIndexes: CollectionIndexes = {
   collection: ENROLLMENTS,
   indexes: [
     { key: { userId: 1, courseId: 1 }, name: "userId_courseId", unique: true },
+    // A course's enrollments, for the roster export and its counts.
+    { key: { courseId: 1 }, name: "courseId" },
   ],
 };
 

@@ -100,7 +100,7 @@ src/
   lib/csv.ts          → RFC 4180 encoder with formula neutralization (pure)
   lti/roles.ts        → shortRoleNames() (moved from views/launch.ts), isCourseStaff(), isStudent() (pure)
   roster/names.ts     → exportNames(user) → { first, last }: source selection, split of users.name, title case (pure)
-  roster/export.ts    → rosterRows(users) → CSV rows, rosterFilename(course, now) (pure); loadRoster(db, courseId) and rosterCounts(db, courseId)
+  roster/export.ts    → rosterCsv(students) → CSV text, rosterFilename(course, now) (pure); loadRoster(db, courseId) and rosterCounts(db, courseId)
   roster/routes.ts    → GET /roster.csv
   db/enrollments.ts   → the courseId index
   views/launch.ts     → Course roster section for staff
@@ -137,7 +137,7 @@ src/
 
 ## Testing Strategy (delta)
 
-- **Unit (pure):** `csv.ts` (quoting, CRLF, neutralization, empty and `null` fields, non-ASCII); `roles.ts` (staff, student, observer, mixed roles, full URNs and short names); `names.ts` (source selection, comma/last-word/single-word splits, whitespace, title case for lower, upper and mixed-case words, hyphens, apostrophes, accented letters); `rosterRows` and `rosterFilename`.
+- **Unit (pure):** `csv.ts` (quoting, CRLF, neutralization, empty and `null` fields, non-ASCII); `roles.ts` (staff, student, observer, mixed roles, full URNs and short names); `names.ts` (source selection, comma/last-word/single-word splits, whitespace, title case for lower, upper and mixed-case words, hyphens, apostrophes, accented letters); `rosterCsv` and `rosterFilename`.
 - **Integration (`app.inject()`, `mongodb-memory-server`):** the route's `200`/`401`/`403` cases, cross-course isolation, demotion, response headers, empty course; the launch page for staff and students, with counts; index creation on a database that already has V1 indexes.
 - **Manual:** criteria 8 and 9.
 

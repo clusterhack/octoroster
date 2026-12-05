@@ -18,7 +18,7 @@ All of these come from the delta spec or follow from V1's design.
 
 - **Pure core, thin I/O shell (as in V1).**
   - Pure modules: `lib/csv.ts`, `lti/roles.ts` and `roster/names.ts`. They're unit-tested on their own.
-  - `roster/export.ts`: `rosterRows` and `rosterFilename` are pure. `loadRoster` and `rosterCounts` are the only database reads.
+  - `roster/export.ts`: `rosterCsv` and `rosterFilename` are pure. `loadRoster` and `rosterCounts` are the only database reads.
 - **Staff access is decided from the database at request time.**
   - The route reads the stored enrollment for the token's user and course. Role checks go through `isCourseStaff(enrollment.roles)`.
   - The token itself grants nothing beyond identifying who and which course.
@@ -61,7 +61,7 @@ T20 roster/names.ts ──────────┤
 
 ### Phase 2: Export slice
 
-- [ ] Task 21: `enrollments (courseId)` index and roster query (`src/roster/export.ts`)
+- [x] Task 21: `enrollments (courseId)` index and roster query (`src/roster/export.ts`)
 - [ ] Task 22: `GET /roster.csv`
 - [ ] Task 23: "Course roster" section on the launch page for staff
 
