@@ -1,123 +1,120 @@
-# Implementation Plan: Octoroster V1
+# Implementation Plan: Octoroster V2 (roster CSV export)
 
-Source spec: [SPEC.md](SPEC.md) (approved 2026-12-02)
+Source spec: [SPEC-roster-export.md](SPEC-roster-export.md) (approved 2026-12-04), a delta on [SPEC.md](SPEC.md) (V1)
 Task details (acceptance criteria, verification, files): [todo.md](todo.md)
+V1 plan and tasks (complete): [plan-v1.md](plan-v1.md), [todo-v1.md](todo-v1.md)
 
-Status: approved (2026-12-02)
+Status: approved (2026-12-04)
 
 ## Overview
 
-Build the V1 LTI 1.1 tool described in the spec. Canvas launches are checked by signature and recorded as NetID-keyed users, courses and enrollments. Users link a GitHub account through OAuth in a new tab. Once linked it can't be changed, and claims on an account someone else already linked are recorded as link conflicts. Pages are server-rendered and styled to look like Rutgers Canvas. The work follows the dependency graph from the bottom up, in vertical slices. The riskiest integration is LTI signature checking behind Nginx inside a real Canvas, so it's tested in Canvas at Checkpoint 2, before any GitHub work starts.
+Course staff get a "Download roster (CSV)" button on the launch page. It downloads, from a new `GET /roster.csv`, a Classroom50-ready file of the course's linked students. The work follows V1's shape: pure pieces first (CSV encoding, role rules, name handling), then the database query, then the route and the launch-page section, then the README. Two checkpoints come after that. The first is local: a real file, made from the dev setup, is uploaded to Classroom50 before anything is deployed, because whether Classroom50 accepts the file is the riskiest assumption. The second is in the Rutgers Canvas sandbox, for downloading from inside the iframe. The last task folds the delta into `SPEC.md`, which then describes V2.
+
+Task numbers continue from V1 (Tasks 1–17), so commit messages such as "Task 13" stay unambiguous.
 
 ## Architecture Decisions
 
-All of these come from the spec. This section notes how they shape the build order.
+All of these come from the delta spec or follow from V1's design.
 
-- **Pure core, thin I/O shell.** OAuth 1.0a checking, tokens, HTML escaping and launch-param mapping are pure functions, built and unit-tested first (Phase 1 and Task 6). Routes come together in `buildApp(deps)` with the DB, `fetch` and clock injected, so every route can be integration-tested through `app.inject()` without a network.
-- **The database enforces the invariants.** Unique indexes (NetID key, `ltiUserId`, `canvasUserId`, `github.id`, nonce, OAuth state) are the single source of truth for "no duplicates", "no shared GitHub accounts" and "no replay". Application code turns duplicate-key errors into 409, "already linked" or conflict outcomes instead of doing check-then-write, which would race.
-- **No cookies.** User identity moves from the iframe to the GitHub tab, and to the status check, only through short-lived HMAC tokens (`lib/token.ts`) that carry `userId` and `courseId`.
-- **The signed URL comes from config.** Signature checking rebuilds the launch URL from `PUBLIC_BASE_URL`. This is the main failure risk behind Nginx, hence the early Canvas checkpoint.
-- **Request logs leave out query strings.** Fastify's default request log includes `req.url`, and ours would contain `?t=`, `?code=` and `?state=`. The logger serializer drops query strings from the start (Task 3), so secrets never reach the logs.
-- **Test DB:** `mongodb-memory-server`. Each test file gets a fresh database, and indexes are created by the same `ensureIndexes()` that production uses.
+- **Pure core, thin I/O shell (as in V1).**
+  - Pure modules: `lib/csv.ts`, `lti/roles.ts` and `roster/names.ts`. They're unit-tested on their own.
+  - `roster/export.ts`: `rosterRows` and `rosterFilename` are pure. `loadRoster` and `rosterCounts` are the only database reads.
+- **Staff access is decided from the database at request time.**
+  - The route reads the stored enrollment for the token's user and course. Role checks go through `isCourseStaff(enrollment.roles)`.
+  - The token itself grants nothing beyond identifying who and which course.
+  - That's why reusing the existing link token is safe: a student's token reaches `/roster.csv` and gets `403`.
+- **One shared token helper.**
+  - `tokenHolder()` and `queryParam()` move out of `github/routes.ts` into a small shared module, `src/lib/linkToken.ts`. That module also loads the course and enrollment, and the roster route uses it.
+  - The GitHub routes keep their behavior, and their existing tests are the check.
+- **Role classification lives in `lti/roles.ts`.**
+  - It holds `shortRoleNames()` (moved from `views/launch.ts`), `isCourseStaff()` and `isStudent()`.
+  - The launch page, the export and the counts use the same rules, so the counts on the page always match the file.
+- **Filtering is in JS, not in Mongo.**
+  - The query finds a course's enrollments by `courseId` (through the new index) and classifies roles with `isStudent()`. It then loads the linked users with one `$in` query and sorts them by `canvasLoginId` with a code-unit comparison.
+  - Course sizes are in the hundreds, so this is cheap. It also keeps one definition of "student".
+- **The new index is created at startup by `ensureIndexes()`, as V1's are.**
+  - Deploying needs no migration step and no `.env` change.
+  - `createIndexes` is idempotent on a V1 database.
 
 ## Dependency Graph
 
 ```text
-T1 scaffold
- ├─ T2 config
- │   └─ T3 db client + app/server skeleton + /healthz + test harness
- │        └─ T7 persistence (users/courses/enrollments/nonces)
- ├─ T4 html + token ──────────────┐
- ├─ T5 oauth1 signature ──────────┤
- └─ T6 launch param mapping ──────┤
-                                  └─ T8 POST /lti/launch + views ─┬─ T9 dev-launch script
-                                                                  ├─ T10 /lti/config.xml
-                                                                  └─ T11 deploy artifacts + install README
-                                                                        └─ [Checkpoint 2: real Canvas]
- T12 github/oauth client ─┐
- T8 ──────────────────────┴─ T13 /github/start + /callback (link happy path, already-linked)
-                                  ├─ T14 link conflicts
-                                  └─ T15 /api/link-status + Check status button
-                                        └─ [Checkpoint 3: real Canvas + GitHub]
- T16 Rutgers theme (needs T8 layout)
- T17 ops README + coverage gates + final pass
+T18 lib/csv.ts ───────────────┐
+T19 lti/roles.ts ─────────────┤
+T20 roster/names.ts ──────────┤
+                              └─ T21 enrollments courseId index + roster/export.ts
+                                    ├─ T22 GET /roster.csv (+ shared lib/linkToken.ts)
+                                    └─ T23 launch page "Course roster" section (staff)
+                                          └─ [Checkpoint V2-A: local download + Classroom50 upload]
+                                                └─ T24 README (instructor download, Classroom50 upload, limits)
+                                                      └─ [Checkpoint V2-B: Rutgers Canvas sandbox]
+                                                            └─ T25 fold the delta into SPEC.md, final pass
 ```
 
 ## Task List
 
-### Phase 1: Foundation
-- [x] Task 1: Project scaffold (npm, TypeScript, ESLint/Prettier, Vitest, env example)
-- [x] Task 2: Config loading and validation
-- [x] Task 3: Mongo client, `buildApp`/server skeleton, `/healthz`, test harness, log redaction
-- [x] Task 4: `html` tagged template and signed tokens
-- [x] Task 5: OAuth 1.0a signature verification
+### Phase 1: Pure building blocks
 
-### Checkpoint 1: Foundation
-- [x] `npm run typecheck && npm run lint && npm test` all pass
-- [x] `npm run build && npm start` serves `/healthz` → 200 against a local Mongo
-- [x] Human review
+- [ ] Task 18: CSV encoder (`src/lib/csv.ts`)
+- [ ] Task 19: Course role rules (`src/lti/roles.ts`)
+- [ ] Task 20: Exported names: split and title case (`src/roster/names.ts`)
 
-### Phase 2: LTI launch slice
-- [x] Task 6: Launch param mapping (required ids, nullable profile, roles, platform)
-- [x] Task 7: Persistence for users, courses, enrollments and nonces, with identity-mismatch detection
-- [x] Task 8: `POST /lti/launch` route and launch/error pages
-- [x] Task 9: Local dev launch script
-- [x] Task 10: `GET /lti/config.xml`
-- [x] Task 11: Deployment artifacts (Nginx, plus systemd **or** PM2) and install README
+### Phase 2: Export slice
 
-### Checkpoint 2: Real Canvas launch (human-assisted)
-- [x] All automated checks pass
-- [x] Deployed to the VM; Canvas accepts the config URL with the shared key and secret in a Rutgers sandbox course
-- [x] Launch as instructor and as test student shows correct name, course and roles; records in Mongo match; `/healthz` returns 200 behind Nginx (spec success criteria 1–5, 12)
-- [x] Human review (signed off 2026-12-03)
+- [ ] Task 21: `enrollments (courseId)` index and roster query (`src/roster/export.ts`)
+- [ ] Task 22: `GET /roster.csv`
+- [ ] Task 23: "Course roster" section on the launch page for staff
 
-### Phase 3: GitHub linking
-- [x] Task 12: GitHub OAuth client (authorize URL, code exchange, `/user`)
-- [x] Task 13: `/github/start` and `/github/callback` (link, lock, already-linked)
-- [x] Task 14: Link conflicts (refuse shared accounts, record incident)
-- [x] Task 15: `/api/link-status` and the "Check status" button
+### Checkpoint V2-A: Local end to end (human-assisted)
 
-### Checkpoint 3: Full flow in Canvas (human-assisted)
-- [x] All automated checks pass
-- [x] In the Rutgers sandbox in Chrome and Safari: link, check status, relaunch shows the locked link, and a second test user claiming the same GitHub account is refused and recorded (spec success criteria 6–11)
-- [x] Human review (signed off by the user, 2026-12-03)
+- [ ] `npm run typecheck && npm run lint && npm run test:coverage` pass (including `src/roster/**` at 90% or more)
+- [ ] Local dev launch as an instructor shows the counts; the downloaded file matches the spec
+- [ ] That file is accepted by Classroom50's web "Upload roster" in a test classroom (SC 8)
+- [ ] Human review
 
-### Phase 4: Polish and completion
-- [x] Task 16: Rutgers Canvas theme
-- [x] Task 17: Operator README (unlock and conflict queries), coverage gates, final pass
+### Phase 3: Docs and rollout
+
+- [ ] Task 24: README: downloading the roster and uploading it to Classroom50
+
+### Checkpoint V2-B: Real Canvas (human-assisted)
+
+- [ ] Deployed to the VM; the `courseId` index exists on `enrollments`
+- [ ] In the Rutgers sandbox, in Chrome and Safari: an instructor sees the section and downloads the file from inside the iframe; a test student sees no section (SC 1, 9)
+- [ ] Human review
+
+### Phase 4: Completion
+
+- [ ] Task 25: Fold the delta into `SPEC.md` (V2), final pass
 
 ### Checkpoint: Complete
-- [x] All 15 spec success criteria met
-- [x] Coverage targets met (≥90% lti/lib/github, ≥80% overall)
-- [x] Ready for review
 
-## Human Actions Needed (blocking checkpoints)
+- [ ] All 14 delta success criteria met; V1 criteria still hold
+- [ ] Coverage targets met (90% or more on lti/lib/github/roster, 80% or more overall)
+- [ ] Ready for review
+
+## Human Actions Needed
 
 | When | Action | Who |
 | --- | --- | --- |
-| Before Task 3 is verified | A local MongoDB for `npm start`. Already in place (MongoDB 8 on the dev machines). Tests don't need it. | Done |
-| Before Checkpoint 2 | VM (Ubuntu 22.04) ready: Node 26 from NodeSource and MongoDB 8 (both already installed), Nginx with TLS for `octoroster.do.clusterhack.net`, and `.env` with real secrets | User (Claude provides files and instructions; the user deploys) |
-| Before Checkpoint 2 | Rutgers Canvas sandbox course where you can add apps, plus a test student account | User |
-| Before Checkpoint 3 | Register a GitHub OAuth App (callback `https://octoroster.do.clusterhack.net/github/callback`). Optionally a second app for local dev (`http://localhost:4000/github/callback`). | User |
-| At Task 16 | Let Claude read the Rutgers Canvas theme values with Claude in Chrome (Claude asks first) | User |
+| Checkpoint V2-A | A Classroom50 test classroom to upload the file into. The dev setup's linked users are real GitHub accounts (linked through the dev OAuth App), so uploading invites them to that classroom. | User |
+| Checkpoint V2-B | Deploy to the VM (`git pull && npm ci && npm run build`, then restart). No `.env` change. Optionally a TA account in the sandbox course. | User |
 
 ## Parallelization
 
-Tasks 4, 5 and 6 are independent pure modules and can run in parallel once Task 1 is done. Task 12 has no dependency on Phase 2. Everything else is sequential, because it shares `app.ts` and the DB modules.
+- Tasks 18, 19 and 20 are independent pure modules.
+- Tasks 22 and 23 both depend on Task 21. They touch different files: the route, `app.ts` and the GitHub routes for one; the launch route and view for the other. So either order works.
+- Everything else is sequential.
 
 ## Risks and Mitigations
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
-| Signature mismatch on real Canvas launches (URL rebuilding behind Nginx, encoding of repeated or special parameters) | High | Task 5 tests against published OAuth 1.0a test vectors. The URL comes only from `PUBLIC_BASE_URL`. A failure logs a *non-secret* diagnostic (the base string's URL and the parameter names). Real Canvas is tested early, at Checkpoint 2. |
-| `mongodb-memory-server` has no Manjaro build of its MongoDB binary | Med | First try: set `MONGOMS_DISTRO=ubuntu-22.04` and `MONGOMS_VERSION` to the latest 8.0.x patch in `vitest.config.ts`, so tests run the Ubuntu build at the oldest 8.x feature level; Manjaro's glibc and OpenSSL 3 should run it. Fallbacks: point `MONGOMS_SYSTEM_BINARY` at the dev machine's own MongoDB 8 `mongod`, or run a disposable Mongo 8.0 in Docker. This gets settled in Task 3 before more tests depend on it. |
-| Rutgers Canvas setting doesn't send `custom_canvas_user_login_id` or other required ids | High | Known up front: the spec says such launches get a clear 400. Checkpoint 2 confirms the real parameter names and values. |
-| Canvas opening the tool in a new window instead of the iframe, or the browser blocking the GitHub tab as a popup | Low | "Proceed to GitHub" is a plain `<a target="_blank">` that the user clicks (no `window.open`), so it isn't treated as a popup. Both modes get tested at Checkpoint 3. |
-| Duplicate-key race handling is subtle (conflict vs. already linked vs. identity mismatch) | Med | Each outcome has its own integration test, including concurrent `Promise.all` cases (Tasks 7, 13, 14). |
-| Theme values can't be read without a Rutgers login | Low | At Task 16, read them through Claude in Chrome in the user's logged-in browser (ask first). Until then the theme uses neutral Canvas-like defaults, so nothing is blocked. |
+| Classroom50 rejects the file or matches rows wrongly (the format comes from its wiki, read 2026-12-04, and may change) | High | Upload a real file at Checkpoint V2-A, before deploying. The headers are the documented names, and Classroom50 matches them case-insensitively. `github_id` is present on every row, so renamed logins still match in the web upload. |
+| Download from inside the Canvas iframe fails or misbehaves (sandbox, Safari opening a blank tab) | Med | The download link opens in a new tab (`target="_blank"`), like "Proceed to GitHub", which already works in both browsers. Checked at Checkpoint V2-B. Fallback if needed: the new tab shows a small page with a download link instead of the file itself. |
+| Staff or student detection misses a real Canvas role string | Med | `roles.ts` tests use Canvas's real forms: short names, full `urn:lti:role:ims/lis/...` URNs, `Learner/NonCreditLearner` for observers, and the recorded instructor fixture. Checkpoint V2-B covers an instructor and, if available, a TA. |
+| Title-casing or the name split produces odd names | Low | Mixed-case words are left alone, and the split only runs when Canvas sent no given or family name. Both are documented in the README. Only the exported cells change, never the stored data. |
+| Refactoring `tokenHolder` out of the GitHub routes changes their behavior | Low | The refactor is behavior-preserving, and the existing GitHub route and status tests pass unchanged. |
 
 ## Open Questions
 
 None open.
-
-**Resolved:** Deployment: the user deploys at every checkpoint. Both systemd and PM2 are supported; PM2 is on the VM only, not on dev machines (2026-12-02). Theme values (Task 16): when Task 16 starts, Claude asks the user, then reads them from `rutgers.instructure.com` with Claude in Chrome in the user's logged-in browser. Dev runner: keep `tsx` (2026-12-02). MongoDB 8.x on all machines (minor versions differ). Tests pin 8.0.x, the oldest 8.x feature level (2026-12-02). Node 26 LTS everywhere. The VM uses NodeSource's global install on Ubuntu 22.04; dev machines use nvm on Manjaro (2026-12-02).
