@@ -44,16 +44,18 @@ Every task also has to meet the standing bar:
 
 **Acceptance criteria:**
 
-- [ ] `isCourseStaff` is true when the short names include `Instructor` or `TeachingAssistant`.
-- [ ] `isStudent` is true when they include `Learner` and none of `Instructor`, `TeachingAssistant` or `ContentDeveloper`.
-- [ ] Both accept short names and full URNs (`urn:lti:role:ims/lis/Learner`). An observer (`urn:lti:role:ims/lis/Learner/NonCreditLearner`) is neither. Empty roles make neither.
-- [ ] The launch page shows roles exactly as before. It imports `shortRoleNames` from `lti/roles.ts`, and no copy of it is left behind.
+- [x] `isCourseStaff` is true when the short names include `Instructor` or `TeachingAssistant`.
+- [x] `isStudent` is true when they include `Learner` and none of `Instructor`, `TeachingAssistant` or `ContentDeveloper`.
+- [x] Both accept short names and full URNs (`urn:lti:role:ims/lis/Learner`). An observer (`urn:lti:role:ims/lis/Learner/NonCreditLearner`) is neither. Empty roles make neither.
+- [x] The launch page shows roles exactly as before. It imports `shortRoleNames` from `lti/roles.ts`, and no copy of it is left behind.
 
 **Verification:**
 
-- [ ] `npx vitest run test/lti/roles.test.ts test/lti test/views`
+- [x] `npx vitest run test/lti/roles.test.ts test/lti test/views`
   - The roles test covers mixed roles (Instructor plus Learner), the recorded instructor fixture's `roles`, and duplicates.
   - The existing launch and view tests pass unchanged.
+
+**Done (2026-12-04).** 19 tests in `test/lti/roles.test.ts`. They use Canvas's role strings (short names, `urn:lti:role:ims/lis/...` URNs, the observer's `Learner/NonCreditLearner`) and the recorded instructor fixture. `src/lti/roles.ts` has 100% line coverage. The one uncovered branch is the `?? r` fallback moved unchanged from V1, which can't run. Mutation-checked: dropping TAs from staff, dropping designers from the exclusions, counting staff learners as students, and substring matching each fail tests. The existing launch and view tests pass unchanged.
 
 **Dependencies:** None
 **Files:** `src/lti/roles.ts`, `src/views/launch.ts`, `test/lti/roles.test.ts`

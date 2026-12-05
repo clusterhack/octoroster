@@ -2,6 +2,7 @@ import type { CourseDoc } from "../db/courses.js";
 import type { UserDoc } from "../db/users.js";
 import { html, type SafeHtml } from "../lib/html.js";
 import { TOKEN_TTL_MS } from "../lib/token.js";
+import { shortRoleNames } from "../lti/roles.js";
 import { page } from "./layout.js";
 
 export interface LaunchPageData {
@@ -11,11 +12,6 @@ export interface LaunchPageData {
   roles: readonly string[];
   /** Signed link token for /github/start (unused once linked). */
   token: string;
-}
-
-/** "urn:lti:role:ims/lis/TeachingAssistant" → "TeachingAssistant". */
-export function shortRoleNames(roles: readonly string[]): string[] {
-  return [...new Set(roles.map((r) => r.split(/[/#:]/).at(-1) ?? r))];
 }
 
 const LINK_MINUTES = Math.round(TOKEN_TTL_MS / 60_000);
