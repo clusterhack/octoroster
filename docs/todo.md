@@ -255,22 +255,33 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
 
 **Acceptance criteria:**
 
-- [ ] For instructors, the README covers:
+- [x] For instructors, the README covers:
   - who sees the button (instructors and TAs);
   - what the file contains (linked students only; NetID first; names title-cased, and split from the full name when needed);
   - uploading it: Classroom50's web "Upload roster" with "Roster CSV" (recommended), or `gh teacher roster import`;
   - that re-uploading is safe.
-- [ ] It lists the known limits:
+- [x] It lists the known limits:
   - renamed GitHub accounts (use the web upload);
   - students who never opened Octoroster are missing, and dropped students remain;
   - Canvas Test Student;
   - no sections.
-- [ ] The `mongosh` snippets are unchanged, and `test/readme.test.ts` still passes (SC 14).
+- [x] The `mongosh` snippets are unchanged, and `test/readme.test.ts` still passes (SC 14).
 
 **Verification:**
 
-- [ ] `npm run lint` (markdownlint, Prettier) and `npx vitest run test/readme.test.ts`
-- [ ] The user reads the instructor section.
+- [x] `npm run lint` (markdownlint, Prettier) and `npx vitest run test/readme.test.ts`
+- [x] The user reads the instructor section.
+
+**Done (2026-12-05).** The user reviewed the section before the commit.
+- **New section:** "For instructors: download the roster for Classroom50", after the install section and listed in the contents. It covers:
+  - who sees the section, and the three steps (open, download, web upload);
+  - the command-line import as the alternative;
+  - that uploading again is safe;
+  - a column table, the name rules with examples, and that staff aren't exported;
+  - the four known limits.
+- **Checked against the code:** the name examples match `exportNames()`.
+- **Operator intro:** it no longer says "V1 has no admin pages".
+- **Checks:** the `mongosh` snippets are unchanged, and `test/readme.test.ts` passes (6 tests, the snippets run).
 
 **Dependencies:** Tasks 22, 23
 **Files:** `README.md`

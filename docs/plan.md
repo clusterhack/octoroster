@@ -76,7 +76,7 @@ T20 roster/names.ts ──────────┤
 
 ### Phase 3: Docs and rollout
 
-- [ ] Task 24: README: downloading the roster and uploading it to Classroom50
+- [x] Task 24: README: downloading the roster and uploading it to Classroom50
 
 ### Checkpoint V2-B: Real Canvas (human-assisted)
 

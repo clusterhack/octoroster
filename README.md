@@ -3,6 +3,7 @@
 Octoroster is an LTI 1.1 tool for Canvas. Each course member opens it from the course navigation, signs in to GitHub once, and Octoroster records their GitHub account next to their Canvas login (NetID) and course enrollment, for building course rosters (for example for Classroom50).
 
 - [For instructors: install in a Canvas course](#for-instructors-install-in-a-canvas-course)
+- [For instructors: download the roster for Classroom50](#for-instructors-download-the-roster-for-classroom50)
 - [Development](#development)
 - [Operator: deploy on the VM](#operator-deploy-on-the-vm)
 
@@ -24,6 +25,39 @@ You need the **consumer key** and **shared secret** from the Octoroster operator
 A **GitHub Link** item now appears in the course navigation, visible to course members. Each student opens it, checks the details shown, and clicks **Proceed to GitHub** to sign in to GitHub in a new tab. The page tells them to check which GitHub account they are signed in to first, because only course staff can change a link once it's made.
 
 If students see "Octoroster could not read your Canvas login", the tool was installed without access to names and logins. Reinstall it **By URL** as above, which sets the privacy level to Public.
+
+## For instructors: download the roster for Classroom50
+
+Instructors and TAs see a **Course roster** section on the Octoroster page, below their own details. It says how many students have linked a GitHub account and how many opened Octoroster without linking one. Students don't see it.
+
+1. Open **GitHub Link** from the course navigation.
+2. Click **Download roster (CSV)**. A new tab opens and the browser saves `octoroster-<course id>-<date>.csv`. The button works for 30 minutes after the page opens; if the new tab says the link has expired, reopen Octoroster from the course navigation.
+3. In [Classroom50](https://github.com/foundation50/classroom50)'s web app, open the classroom, click **Upload roster** and choose **Roster CSV**. Every row is matched to its student's GitHub account. See its [Web Teacher Guide](https://github.com/foundation50/classroom50/wiki/Web-Teacher-Guide) for the details.
+
+The command-line import, `gh teacher roster import` (see the [CLI Teacher Guide](https://github.com/foundation50/classroom50/wiki/CLI-Teacher-Guide)), reads the same file, but the web upload is recommended: it copes with renamed GitHub accounts (below).
+
+Uploading again is safe: students already in the classroom are left alone. As more students link their accounts, download a new file and upload it again.
+
+**What's in the file.** One row per student who has linked a GitHub account, sorted by NetID:
+
+| Column | Contents |
+| --- | --- |
+| `netid` | The student's Canvas login, for matching rows to Canvas. Classroom50 ignores it. |
+| `github_id` | The GitHub account's numeric id, which Classroom50 matches on. |
+| `username` | The GitHub username when the student linked. |
+| `first_name`, `last_name` | From Canvas. When Canvas didn't send the first and last names separately, Octoroster splits the full name: "Last, First", or else the last word is the last name. |
+| `email` | The email address in Canvas, or blank. |
+
+Names are title-cased word by word: "MARY ANN" becomes "Mary Ann", and "o'brien-SMITH" becomes "O'Brien-Smith". A word that mixes upper and lower case, such as "McDonald", is kept as it is. Only the file is changed; Octoroster's records keep the names as Canvas sent them.
+
+Only students are exported. Students who haven't linked are left out, and so are instructors, TAs and observers: add course staff in Classroom50 separately (for example with `gh teacher staff add`).
+
+**Known limits.**
+
+- **Students who never opened Octoroster aren't listed, and students who dropped the course stay listed.** LTI 1.1 gives Octoroster no full course roster and no drops, only the people who have opened it from the course.
+- **Renamed GitHub accounts:** `username` is the name when the student linked. The web upload goes by `github_id` and asks you to confirm a mismatch; the command-line import fails that row. Use the web upload.
+- **Canvas Test Student:** "Student view" opens Octoroster as a student, so the test student is exported if someone links a GitHub account with it.
+- **No sections:** Octoroster doesn't record Canvas sections, so the file has no `section` column.
 
 ## Development
 
@@ -300,7 +334,7 @@ Then restart with the option you chose: `sudo systemctl restart octoroster` (A) 
 
 ## Operator: database queries
 
-V1 has no admin pages. Course staff ask the operator, who answers with these `mongosh` snippets on the VM. Connect as the app user (it asks for the password from `MONGODB_URI`):
+Apart from the instructors' roster download, Octoroster has no admin pages. For anything else, course staff ask the operator, who answers with these `mongosh` snippets on the VM. Connect as the app user (it asks for the password from `MONGODB_URI`):
 
 ```sh
 mongosh "mongodb://127.0.0.1:27017/octoroster?authSource=octoroster" --username octoroster
