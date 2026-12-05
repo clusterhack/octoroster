@@ -9,7 +9,6 @@
 
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { ObjectId } from "mongodb";
 import type { AppDeps } from "../app.js";
 import { recordLinkConflict } from "../db/linkConflicts.js";
 import {
@@ -18,7 +17,7 @@ import {
   createOAuthState,
 } from "../db/oauthStates.js";
 import { USERS, linkGithub, type UserDoc } from "../db/users.js";
-import { verifyToken } from "../lib/token.js";
+import { queryParam, tokenHolder as holderOf } from "../lib/linkToken.js";
 import { errorPage } from "../views/error.js";
 import {
   accountInUsePage,
@@ -39,14 +38,6 @@ export const MESSAGES = {
   githubFailed:
     "GitHub sign-in didn't work this time, so nothing was linked. Please close this tab and try again in a few minutes.",
 } as const;
-
-const OBJECT_ID = /^[0-9a-f]{24}$/;
-
-/** A single string query parameter (repeated or missing counts as absent). */
-function queryParam(request: FastifyRequest, name: string): string | null {
-  const value = (request.query as Record<string, unknown>)[name];
-  return typeof value === "string" && value !== "" ? value : null;
-}
 
 function readCookie(request: FastifyRequest, name: string): string | null {
   for (const part of (request.headers.cookie ?? "").split(";")) {
@@ -69,8 +60,6 @@ export function registerGithubRoutes(
   deps: AppDeps & { github: GithubClient },
 ): void {
   const now = deps.now ?? (() => new Date());
-  // Looked up per request: registering routes never touches the database.
-  const users = () => deps.db.collection<UserDoc>(USERS);
   const secure = deps.config.publicBaseUrl.startsWith("https:")
     ? "; Secure"
     : "";
@@ -87,30 +76,10 @@ export function registerGithubRoutes(
       `${STATE_COOKIE}=; ${cookieAttributes}; Max-Age=0`,
     );
 
-  /** The user (and course) a link token in `?t=` was issued for. */
-  async function tokenHolder(
-    request: FastifyRequest,
-    at: Date,
-  ): Promise<
-    | { user: UserDoc; courseId: ObjectId }
-    | { refused: "invalid-token" | "unknown-user" }
-  > {
-    const payload = verifyToken(
-      deps.config.tokenSecret,
-      queryParam(request, "t") ?? "",
-      { now: () => at.getTime() },
-    );
-    if (
-      !payload ||
-      !OBJECT_ID.test(payload.userId) ||
-      !OBJECT_ID.test(payload.courseId)
-    ) {
-      return { refused: "invalid-token" };
-    }
-    const user = await users().findOne({ _id: new ObjectId(payload.userId) });
-    if (!user) return { refused: "unknown-user" };
-    return { user, courseId: new ObjectId(payload.courseId) };
-  }
+  // Looked up per request: registering routes never touches the database.
+  const users = () => deps.db.collection<UserDoc>(USERS);
+  const tokenHolder = (request: FastifyRequest, at: Date) =>
+    holderOf(deps.db, deps.config.tokenSecret, queryParam(request, "t"), at);
 
   // For the launch page's "Check status" button (in the Canvas iframe).
   app.get("/api/link-status", async (request, reply) => {

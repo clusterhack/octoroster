@@ -10,6 +10,7 @@ import { createGithubClient, type GithubClient } from "./github/oauth.js";
 import { registerGithubRoutes } from "./github/routes.js";
 import { registerConfigXmlRoute } from "./lti/configXml.js";
 import { registerLaunchRoute } from "./lti/launch.js";
+import { registerRosterRoutes } from "./roster/routes.js";
 
 type LoggerOptions = Exclude<
   FastifyServerOptions["logger"],
@@ -78,6 +79,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   registerConfigXmlRoute(app, deps);
   registerLaunchRoute(app, deps);
+  registerRosterRoutes(app, deps);
   registerGithubRoutes(app, {
     ...deps,
     github:

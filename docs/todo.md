@@ -140,43 +140,67 @@ Every task also has to meet the standing bar:
 **Files:** `src/db/enrollments.ts`, `src/roster/export.ts`, `test/roster/export.test.ts`, `test/db/launch-persistence.test.ts`
 **Scope:** M
 
-### Task 22: `GET /roster.csv`
+### Task 22: `POST /roster.csv` and the roster token
 
 **Description:**
 
-- Move `queryParam()` and `tokenHolder()` out of `github/routes.ts` into `src/lib/linkToken.ts`, without changing behavior.
-- Add `src/roster/routes.ts` with `GET /roster.csv`, registered in `buildApp`. It checks the token, user, course and stored enrollment, then the staff role, then sends the CSV.
+- Move `queryParam()` and `tokenHolder()` out of `github/routes.ts` into `src/lib/linkToken.ts`. `tokenHolder()` takes the token text and the key to verify it with; the GitHub routes behave as before.
+- Add `src/roster/token.ts`: `rosterTokenKey(secret)` (`HMAC-SHA256(secret, "octoroster roster-token v1")`) and `signRosterToken()`, which signs with `signToken()` under that key.
+- Add `src/roster/routes.ts` with `POST /roster.csv`, registered in `buildApp`. It reads `t` from a form-encoded body only, checks the roster token, user, course and stored enrollment, then the staff role, then sends the CSV.
+
+Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then changed to a `POST` with a separate roster token (spec amendment of that date).
 
 **Acceptance criteria:**
 
-- [ ] A staff token gives `200` with the CSV, for the token's course only (SC 2). The response headers are:
+- [x] A staff user's roster token gives `200` with the CSV, for the token's course only (SC 2). The response headers are:
   - `text/csv; charset=utf-8`
   - `Content-Disposition: attachment; filename="..."`
   - `Cache-Control: no-store`
   - `Referrer-Policy: no-referrer`
   - `X-Content-Type-Options: nosniff`
-- [ ] These get the `401` page with `LINK_EXPIRED` (SC 6):
+- [x] These get the `401` page with `LINK_EXPIRED` (SC 6):
   - an expired, forged or malformed token, or a missing `t`;
+  - a link token (signed with `TOKEN_SECRET` itself);
+  - a roster token in the query string, or in a JSON or plain-text body;
   - a token for a user, course or enrollment that no longer exists.
-- [ ] A student gets the `403` page "Only course staff (instructors and TAs) can download the roster." (SC 6).
-- [ ] A user whose latest launch dropped their staff role gets `403`, even with a token issued while they were staff (SC 7).
-- [ ] Logging (SC 10):
+- [x] A roster token gets `401` from `/github/start` and `/api/link-status`, and `GET /roster.csv` is a `404` (SC 6).
+- [x] A student gets the `403` page "Only course staff (instructors and TAs) can download the roster." (SC 6).
+- [x] A user whose latest launch dropped their staff role gets `403`, even with a roster token issued while they were staff (SC 7).
+- [x] Logging (SC 10):
   - An export logs `info` "roster: exported" with `userId`, `courseId` and the row count.
   - A `403` logs "roster: refused" with `userId` and `courseId`.
   - Captured logs contain no token, name, email or CSV text.
-- [ ] Nothing is written: `users` (including `github`) and `linkConflicts` are byte-for-byte unchanged after exports and refusals (SC 11). The GitHub route and status tests pass unchanged.
+- [x] Nothing is written: `users` (including `github`) and `linkConflicts` are byte-for-byte unchanged after exports and refusals (SC 11). The GitHub route and status tests pass unchanged.
 
 **Verification:**
 
-- [ ] `npx vitest run test/roster/routes.test.ts test/github`
+- [x] `npx vitest run test/roster test/github`
+
+**Done (2026-12-05).** 26 tests in `test/roster/routes.test.ts` and 6 in `test/roster/token.test.ts`.
+- **Downloads:** instructor and TA downloads with exact CSV and headers, a header-only file, and two courses with one instructor (each roster token exports its own course).
+- **Refusals:** demotion (`403`), and every `401` case:
+  - a missing, empty, malformed, tampered, expired or foreign-secret token;
+  - the page's link token;
+  - a roster token in the query string, in a JSON or plain-text body, or repeated;
+  - a request with no body;
+  - the user, course or enrollment gone, or a token for a course the user isn't enrolled in.
+- **No GET, no cross-use:** `GET /roster.csv` with a roster token is a `404`. A roster token gets `401` from `/github/start` and `/api/link-status`.
+- **Token unit tests:** `rosterTokenKey` is the HMAC of the label. The roster and link tokens don't verify as each other, and both have the same lifetime.
+- **Logs and writes:** no path logs either token or any student detail. `users` and `linkConflicts` are unchanged.
+- **Refactor:** `tokenHolder()` now takes the token text and key, and the 84 GitHub and app tests pass unchanged.
+- **Test helper:** `test/helpers/githubApp.ts`'s `launchedUser()` takes `roles` and `profile` options and also returns a `rosterToken`.
+- **Coverage:** 100% lines on `src/roster/routes.ts`, `src/roster/token.ts` and `src/lib/linkToken.ts`.
+- **Mutation checks:** each of these fails tests:
+  - from the first version: no staff check, no course or enrollment check, an enrollment from any course, a 403 sent as 401, `inline` disposition, each security header dropped, the token or students logged;
+  - from the `POST` change: the link key instead of the roster key, the roster key equal to the secret, a different key label, no content-type check, a query-string fallback, and the route also answering `GET`.
 
 **Dependencies:** Task 21
-**Files:** `src/lib/linkToken.ts`, `src/github/routes.ts`, `src/roster/routes.ts`, `src/app.ts`, `test/roster/routes.test.ts`
-**Scope:** M
+**Files:** `src/lib/linkToken.ts`, `src/github/routes.ts`, `src/roster/token.ts`, `src/roster/routes.ts`, `src/app.ts`, `test/roster/token.test.ts`, `test/roster/routes.test.ts`, `test/helpers/githubApp.ts`
+**Scope:** M (8 files, but the route and token modules are small)
 
 ### Task 23: "Course roster" section on the launch page for staff
 
-**Description:** When the launch's course roles make the user staff, the launch route gets `rosterCounts` and the launch page adds the spec's Course roster section: the counts, the note, and the download button. A student's page is unchanged.
+**Description:** When the launch's course roles make the user staff, the launch route gets `rosterCounts`, signs a roster token, and the launch page adds the spec's Course roster section: the counts, the note, and the download form. A student's page is unchanged.
 
 **Acceptance criteria:**
 
@@ -184,11 +208,11 @@ Every task also has to meet the standing bar:
   - a "Course roster" heading;
   - "_N_ students have linked a GitHub account. _M_ students opened Octoroster but haven't linked one.", with singular forms for 1;
   - the note about students who are not listed;
-  - a centered `<a class="button" href="/roster.csv?t=<token>" target="_blank" rel="noopener">Download roster (CSV)</a>` in a `.actions` paragraph.
+  - a centered `<form class="actions" method="post" action="/roster.csv" target="_blank" rel="noopener">` with a hidden `t` input (the roster token) and a `<button type="submit" class="button">Download roster (CSV)</button>`.
 
   This matches SC 1.
-- [ ] The section uses the page's existing token. Following that link with `app.inject()` gives the CSV.
-- [ ] A student launch has no Course roster section and no `/roster.csv` link. Staff without a GitHub link still see "Proceed to GitHub".
+- [ ] Posting the page's hidden `t` value to `/roster.csv` with `app.inject()` gives the CSV. The page's link token is a different token, and no URL on the page contains the roster token.
+- [ ] A student launch has no Course roster section, no `/roster.csv` form and no roster token. Staff without a GitHub link still see "Proceed to GitHub".
 - [ ] The new section passes the theme tests: the page is in `PAGES`, with no inline colors or fonts.
 
 **Verification:**
@@ -202,7 +226,7 @@ Every task also has to meet the standing bar:
 ### Checkpoint V2-A: Local end to end (human-assisted)
 
 - [ ] `npm run typecheck && npm run lint && npm run test:coverage` pass. `src/roster/**` is at 90% or more, and the other targets still hold.
-- [ ] `npm run dev`, then `scripts/dev-launch.ts` as an instructor of a course with linked students (from the V1 dev GitHub app). The page shows the right counts. "Download roster (CSV)" saves `octoroster-<id>-<date>.csv`, whose rows match the database.
+- [ ] `npm run dev`, then `scripts/dev-launch.ts` as an instructor of a course with linked students (from the V1 dev GitHub app). The page shows the right counts. "Download roster (CSV)" saves `octoroster-<id>-<date>.csv`, whose rows match the database, and the browser's downloads list shows `/roster.csv` with no token.
 - [ ] That file uploads to a Classroom50 test classroom through web "Upload roster" ("Roster CSV"). Every row is matched to its GitHub account, and nothing is blocked (SC 8).
 - [ ] Human review
 

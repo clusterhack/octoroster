@@ -11,7 +11,9 @@ import type { Config } from "../../src/config.js";
 import { ensureIndexes } from "../../src/db/client.js";
 import { recordLaunch } from "../../src/db/launches.js";
 import { createGithubClient } from "../../src/github/oauth.js";
+import type { LaunchUser } from "../../src/lti/params.js";
 import { signToken } from "../../src/lib/token.js";
+import { signRosterToken } from "../../src/roster/token.js";
 import { createTestDb } from "./db.js";
 import {
   fakeGithub,
@@ -20,11 +22,17 @@ import {
 } from "./github.js";
 
 export interface LaunchedUserOptions {
-  /** When the link token was issued (default: the app's clock). */
+  /** When the link and roster tokens were issued (default: the app's clock). */
   signedAt?: Date;
   /** Course context id (default "ctx-1"). */
   contextId?: string;
   platformGuid?: string;
+  /** Course roles (default ["Learner"]). */
+  roles?: string[];
+  /** Profile fields (default: name "User <login>", the rest null). */
+  profile?: Partial<
+    Pick<LaunchUser, "name" | "givenName" | "familyName" | "email">
+  >;
 }
 
 export interface GithubTestApp {
@@ -33,7 +41,7 @@ export interface GithubTestApp {
   app: FastifyInstance;
   logLines: string[];
   cleanup(): Promise<void>;
-  /** Records a launch for `login` and returns the user, course and token. */
+  /** Records a launch for `login`: the user, course, link and roster tokens. */
   launchedUser(
     login?: string,
     options?: LaunchedUserOptions,
@@ -87,6 +95,7 @@ async function launch(
         familyName: null,
         email: null,
         sourcedId: null,
+        ...options.profile,
       },
       course: {
         platformGuid,
@@ -95,17 +104,21 @@ async function launch(
         title: "Intro",
         label: null,
       },
-      roles: ["Learner"],
+      roles: options.roles ?? ["Learner"],
       extRoles: [],
     },
     now,
   );
-  const token = signToken(
-    config.tokenSecret,
-    { userId: user._id.toHexString(), courseId: course._id.toHexString() },
-    { now: () => (options.signedAt ?? now).getTime() },
-  );
-  return { user, course, token };
+  const payload = {
+    userId: user._id.toHexString(),
+    courseId: course._id.toHexString(),
+  };
+  const clock = { now: () => (options.signedAt ?? now).getTime() };
+  const token = signToken(config.tokenSecret, payload, clock);
+  // What a staff page carries for the download (any user gets one here; the
+  // route decides whether they are staff).
+  const rosterToken = signRosterToken(config.tokenSecret, payload, clock);
+  return { user, course, token, rosterToken };
 }
 
 export async function githubTestApp(
