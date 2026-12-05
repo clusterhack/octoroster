@@ -65,7 +65,7 @@ T20 roster/names.ts ──────────┤
 
 - [x] Task 21: `enrollments (courseId)` index and roster query (`src/roster/export.ts`)
 - [x] Task 22: `POST /roster.csv` and the roster token
-- [ ] Task 23: "Course roster" section on the launch page for staff
+- [x] Task 23: "Course roster" section on the launch page for staff
 
 ### Checkpoint V2-A: Local end to end (human-assisted)
 

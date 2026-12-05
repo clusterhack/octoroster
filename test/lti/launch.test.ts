@@ -3,7 +3,9 @@ import type { FastifyInstance } from "fastify";
 import type { Db } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../src/app.js";
+import { linkGithub, type UserDoc } from "../../src/db/users.js";
 import { verifyToken } from "../../src/lib/token.js";
+import { rosterTokenKey } from "../../src/roster/token.js";
 import { TEST_SHARED_SECRET, testConfig } from "../helpers/config.js";
 import { createTestDb, type TestDb } from "../helpers/db.js";
 import {
@@ -194,6 +196,172 @@ describe("valid launch", () => {
       "&lt;script&gt;alert(&#39;name&#39;)&lt;/script&gt;",
     );
     expect(res.body).toContain("&quot;&gt;&lt;img src=x onerror=alert(1)&gt;");
+  });
+});
+
+describe("Course roster section", () => {
+  const INSTRUCTOR = "urn:lti:role:ims/lis/Instructor";
+  const TA = "urn:lti:role:ims/lis/TeachingAssistant";
+  const ROSTER_INPUT =
+    /<input type="hidden" name="t" value="([A-Za-z0-9_.-]+)">/;
+
+  /** Launches `login` into ctx-1 (or `overrides.context_id`) with `roles`. */
+  async function launchAs(
+    login: string,
+    canvasUserId: string,
+    roles: string,
+    overrides: FormParams = {},
+  ) {
+    const res = await post(
+      signed({
+        user_id: `lti-${login}`,
+        custom_canvas_user_id: canvasUserId,
+        custom_canvas_user_login_id: login,
+        lis_person_name_full: `Name ${login}`,
+        lis_person_name_given: "Given",
+        lis_person_name_family: login,
+        lis_person_contact_email_primary: `${login}@example.edu`,
+        roles,
+        ...overrides,
+      }),
+    );
+    expect(res.statusCode, res.body).toBe(200);
+    return res;
+  }
+
+  async function linkStudent(login: string, githubId: number) {
+    const user = await db
+      .collection<UserDoc>("users")
+      .findOne({ canvasLoginId: login });
+    if (!user) throw new Error(`no user ${login}`);
+    await linkGithub(db, user._id, { id: githubId, login: `gh-${login}` }, NOW);
+  }
+
+  /** Two linked students and one unlinked one in ctx-1. */
+  async function seedCourse() {
+    await launchAs("s1", "9001", "Learner");
+    await launchAs("s2", "9002", "Learner");
+    await launchAs("s3", "9003", "Learner");
+    await linkStudent("s1", 501);
+    await linkStudent("s2", 502);
+  }
+
+  it("shows the counts, the note and the download form to an instructor", async () => {
+    await seedCourse();
+    const page = (await launchAs("prof1", "8001", INSTRUCTOR)).body;
+
+    expect(page).toContain('<h2 id="course-roster">Course roster</h2>');
+    expect(page).toContain(
+      "2 students have linked a GitHub account. 1 student opened Octoroster but hasn't linked one.",
+    );
+    expect(page).toContain(
+      "Students who haven't opened Octoroster aren't listed. The file includes only students with a linked account.",
+    );
+    expect(page).toMatch(
+      /<form class="actions" method="post" action="\/roster\.csv" target="_blank" rel="noopener">\n<input type="hidden" name="t" value="[^"]+">\n<button type="submit" class="button">Download roster \(CSV\)<\/button>\n<\/form>/,
+    );
+    // The section comes after the user's own details.
+    expect(page.indexOf("Course roster")).toBeGreaterThan(
+      page.indexOf("<dt>GitHub account</dt>"),
+    );
+  });
+
+  it("uses singular forms for one student, and counts only this course's students", async () => {
+    await launchAs("s1", "9001", "Learner");
+    await linkStudent("s1", 501);
+    // Not students of ctx-1: staff, an observer, and another course's student.
+    await launchAs("ta1", "8002", TA);
+    await launchAs(
+      "obs1",
+      "9100",
+      "urn:lti:role:ims/lis/Learner/NonCreditLearner",
+    );
+    await launchAs("x1", "9200", "Learner", { context_id: "ctx-2" });
+    const page = (await launchAs("prof1", "8001", INSTRUCTOR)).body;
+    expect(page).toContain(
+      "1 student has linked a GitHub account. 0 students opened Octoroster but haven't linked one.",
+    );
+  });
+
+  it("carries a roster token, distinct from the link token, in the form only", async () => {
+    await seedCourse();
+    const page = (await launchAs("prof1", "8001", INSTRUCTOR)).body;
+    const rosterToken = ROSTER_INPUT.exec(page)?.[1] ?? "";
+    const linkToken = /\/github\/start\?t=([A-Za-z0-9_.-]+)"/.exec(page)?.[1];
+
+    const user = await db
+      .collection("users")
+      .findOne({ canvasLoginId: "prof1" });
+    const course = await db
+      .collection("courses")
+      .findOne({ contextId: "ctx-1" });
+    expect(
+      verifyToken(rosterTokenKey(config.tokenSecret), rosterToken, {
+        now: () => NOW.getTime(),
+      }),
+    ).toEqual({
+      userId: user?._id.toHexString(),
+      courseId: course?._id.toHexString(),
+    });
+    expect(linkToken).toBeDefined();
+    expect(rosterToken).not.toBe(linkToken);
+    // Only in the hidden input: never in an href, src or action URL.
+    expect(page.split(rosterToken)).toHaveLength(2);
+    expect(page).not.toMatch(/roster\.csv\?/);
+  });
+
+  it("downloads the roster when the page's form is submitted", async () => {
+    await seedCourse();
+    const page = (await launchAs("prof1", "8001", INSTRUCTOR)).body;
+    const rosterToken = ROSTER_INPUT.exec(page)?.[1] ?? "";
+    const res = await app.inject({
+      method: "POST",
+      url: "/roster.csv",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({ t: rosterToken }).toString(),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toBe("text/csv; charset=utf-8");
+    expect(res.body.split("\r\n")).toEqual([
+      "netid,github_id,username,first_name,last_name,email",
+      "s1,501,gh-s1,Given,S1,s1@example.edu",
+      "s2,502,gh-s2,Given,S2,s2@example.edu",
+      "",
+    ]);
+  });
+
+  it("shows the section to a TA", async () => {
+    await seedCourse();
+    const page = (await launchAs("ta1", "8002", TA)).body;
+    expect(page).toContain("Course roster");
+    expect(page).toMatch(ROSTER_INPUT);
+  });
+
+  it("keeps Proceed to GitHub for staff who haven't linked", async () => {
+    const page = (await launchAs("prof1", "8001", INSTRUCTOR)).body;
+    expect(page).toContain("Course roster");
+    expect(page).toContain("Proceed to GitHub");
+    expect(page).toContain("/github/start?t=");
+  });
+
+  it.each([
+    ["a student", "Learner"],
+    ["an observer", "urn:lti:role:ims/lis/Learner/NonCreditLearner"],
+    ["a content developer", "urn:lti:role:ims/lis/ContentDeveloper"],
+  ])("shows nothing of it to %s", async (_name, roles) => {
+    await seedCourse();
+    const page = (await launchAs("u1", "7001", roles)).body;
+    expect(page).not.toContain("Course roster");
+    expect(page).not.toContain("roster.csv");
+    expect(page).not.toMatch(/name="t"/);
+    expect(page).not.toContain("<form");
+  });
+
+  it("doesn't change a student's page", async () => {
+    await seedCourse();
+    const page = (await launchAs("s1", "9001", "Learner")).body;
+    expect(page).toContain("<dt>GitHub account</dt>");
+    expect(page).not.toContain("<h2");
   });
 });
 

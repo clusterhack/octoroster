@@ -9,11 +9,14 @@ import { recordLaunch } from "../db/launches.js";
 import { recordNonce } from "../db/nonces.js";
 import { IdentityMismatchError } from "../db/users.js";
 import { signToken } from "../lib/token.js";
+import { rosterCounts } from "../roster/export.js";
+import { signRosterToken } from "../roster/token.js";
 import { errorPage } from "../views/error.js";
 import { launchPage } from "../views/launch.js";
 import { sendPage } from "../views/layout.js";
 import { verifySignature, type OAuthParams } from "./oauth1.js";
 import { parseLaunch } from "./params.js";
+import { isCourseStaff } from "./roles.js";
 
 /** Accepted clock difference between Canvas and us (docs/SPEC.md). */
 export const TIMESTAMP_WINDOW_SECONDS = 5 * 60;
@@ -141,14 +144,21 @@ export function registerLaunchRoute(app: FastifyInstance, deps: AppDeps): void {
       );
     }
 
-    const token = signToken(
-      deps.config.tokenSecret,
-      {
-        userId: records.user._id.toHexString(),
-        courseId: records.course._id.toHexString(),
-      },
-      { now: () => at.getTime() },
-    );
+    const payload = {
+      userId: records.user._id.toHexString(),
+      courseId: records.course._id.toHexString(),
+    };
+    const clock = { now: () => at.getTime() };
+    const token = signToken(deps.config.tokenSecret, payload, clock);
+    // Course staff also get the roster section, with its own token. The
+    // download checks the stored enrollment again, so this only decides
+    // what the page shows.
+    const roster = isCourseStaff(launch.roles)
+      ? {
+          counts: await rosterCounts(deps.db, records.course._id),
+          token: signRosterToken(deps.config.tokenSecret, payload, clock),
+        }
+      : undefined;
     return sendPage(
       reply,
       200,
@@ -157,6 +167,7 @@ export function registerLaunchRoute(app: FastifyInstance, deps: AppDeps): void {
         course: records.course,
         roles: launch.roles,
         token,
+        roster,
       }),
     );
   });

@@ -3,6 +3,7 @@ import type { UserDoc } from "../db/users.js";
 import { html, type SafeHtml } from "../lib/html.js";
 import { TOKEN_TTL_MS } from "../lib/token.js";
 import { shortRoleNames } from "../lti/roles.js";
+import type { RosterCounts } from "../roster/export.js";
 import { page } from "./layout.js";
 
 export interface LaunchPageData {
@@ -12,6 +13,8 @@ export interface LaunchPageData {
   roles: readonly string[];
   /** Signed link token for /github/start (unused once linked). */
   token: string;
+  /** Course staff only: the student counts and a roster token. */
+  roster?: { counts: RosterCounts; token: string };
 }
 
 const LINK_MINUTES = Math.round(TOKEN_TTL_MS / 60_000);
@@ -89,11 +92,45 @@ function displayName(user: UserDoc): string {
   );
 }
 
+/** The counts, with singular forms for one student. */
+function countsText({ linked, unlinked }: RosterCounts): SafeHtml {
+  const linkedText =
+    linked === 1
+      ? html`1 student has linked a GitHub account.`
+      : html`${linked} students have linked a GitHub account.`;
+  const unlinkedText =
+    unlinked === 1
+      ? html`1 student opened Octoroster but hasn't linked one.`
+      : html`${unlinked} students opened Octoroster but haven't linked one.`;
+  return html`${linkedText} ${unlinkedText}`;
+}
+
+/**
+ * Course staff's download. A form, not a link, so the roster token travels
+ * in the POST body and never appears in a URL (address bar, history, the
+ * downloads list or a copied link).
+ */
+function rosterSection({
+  counts,
+  token,
+}: NonNullable<LaunchPageData["roster"]>): SafeHtml {
+  return html`<section aria-labelledby="course-roster">
+<h2 id="course-roster">Course roster</h2>
+<p>${countsText(counts)}</p>
+<p>Students who haven't opened Octoroster aren't listed. The file includes only students with a linked account.</p>
+<form class="actions" method="post" action="/roster.csv" target="_blank" rel="noopener">
+<input type="hidden" name="t" value="${token}">
+<button type="submit" class="button">Download roster (CSV)</button>
+</form>
+</section>`;
+}
+
 export function launchPage({
   user,
   course,
   roles,
   token,
+  roster,
 }: LaunchPageData): SafeHtml {
   const github = user.github
     ? html`<dt>GitHub account</dt>
@@ -118,6 +155,8 @@ export function launchPage({
 <p id="link-status" role="status" aria-live="polite"></p>
 ${LINK_STATUS_SCRIPT}`;
 
+  const section = roster ? html`\n${rosterSection(roster)}` : null;
+
   return page(
     "Your GitHub account",
     html`<h1>Your GitHub account</h1>
@@ -130,6 +169,6 @@ ${LINK_STATUS_SCRIPT}`;
 <dd>${course.title ?? course.label ?? "(untitled course)"}</dd>
 <dt>Role</dt>
 <dd>${shortRoleNames(roles).join(", ") || "(none)"}</dd>
-${github}`,
+${github}${section}`,
   );
 }

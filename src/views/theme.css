@@ -132,8 +132,10 @@ button,
   color: var(--brand-primary-text);
 }
 
-/* A row of buttons, centered in the page. */
+/* A row of buttons, centered in the page. The margin is a paragraph's,
+   so a form.actions sits like a p.actions. */
 .actions {
+  margin: 1em 0;
   text-align: center;
 }
 

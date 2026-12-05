@@ -204,23 +204,32 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
 
 **Acceptance criteria:**
 
-- [ ] A staff launch shows:
+- [x] A staff launch shows:
   - a "Course roster" heading;
   - "_N_ students have linked a GitHub account. _M_ students opened Octoroster but haven't linked one.", with singular forms for 1;
   - the note about students who are not listed;
   - a centered `<form class="actions" method="post" action="/roster.csv" target="_blank" rel="noopener">` with a hidden `t` input (the roster token) and a `<button type="submit" class="button">Download roster (CSV)</button>`.
 
   This matches SC 1.
-- [ ] Posting the page's hidden `t` value to `/roster.csv` with `app.inject()` gives the CSV. The page's link token is a different token, and no URL on the page contains the roster token.
-- [ ] A student launch has no Course roster section, no `/roster.csv` form and no roster token. Staff without a GitHub link still see "Proceed to GitHub".
-- [ ] The new section passes the theme tests: the page is in `PAGES`, with no inline colors or fonts.
+- [x] Posting the page's hidden `t` value to `/roster.csv` with `app.inject()` gives the CSV. The page's link token is a different token, and no URL on the page contains the roster token.
+- [x] A student launch has no Course roster section, no `/roster.csv` form and no roster token. Staff without a GitHub link still see "Proceed to GitHub".
+- [x] The new section passes the theme tests: the page is in `PAGES`, with no inline colors or fonts.
 
 **Verification:**
 
-- [ ] `npx vitest run test/lti/launch.test.ts test/views`
+- [x] `npx vitest run test/lti/launch.test.ts test/views`
+
+**Done (2026-12-05).** 9 new tests in `test/lti/launch.test.ts` and 5 in `test/views/layout.test.ts`; the staff page is added to the theme tests' `PAGES`.
+- **Staff page:** for an instructor and a TA, the exact counts, note and form markup appear, after the user's own details. Unlinked staff still get "Proceed to GitHub".
+- **Counts:** only this course's students are counted, not staff, observers or another course's students. The 0, 1 and plural forms are checked.
+- **Token:** the form's token verifies as a roster token for the user and course, and differs from the link token. It appears once in the page and in no URL. Posting it to `/roster.csv` returns the course's CSV.
+- **Other roles:** a student, an observer or a content developer gets no section, no form and no roster token.
+- **Escaping:** the token is escaped in the view.
+- **Theme:** `.actions` gains `margin: 1em 0`, a paragraph's default margin, so the form sits like the `p.actions` buttons.
+- **Mutation checks:** each of these fails tests: the section shown to everyone or to no one, the link token in the form, fixed counts, wrong singular rules, a `GET` form, no new tab, and the token also in a URL.
 
 **Dependencies:** Tasks 19, 21 (Task 22 for the link check)
-**Files:** `src/lti/launch.ts`, `src/views/launch.ts`, `test/lti/launch.test.ts`, `test/views/layout.test.ts`
+**Files:** `src/lti/launch.ts`, `src/views/launch.ts`, `src/views/theme.css`, `test/lti/launch.test.ts`, `test/views/layout.test.ts`
 **Scope:** M
 
 ### Checkpoint V2-A: Local end to end (human-assisted)

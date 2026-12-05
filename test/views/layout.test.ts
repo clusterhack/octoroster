@@ -41,6 +41,7 @@ const course = {
   updatedAt: NOW,
 };
 const github = { id: 1, login: "octocat", linkedAt: NOW };
+const roster = { counts: { linked: 2, unlinked: 1 }, token: "r" };
 
 const PAGES: [string, () => { toString(): string }][] = [
   [
@@ -51,6 +52,11 @@ const PAGES: [string, () => { toString(): string }][] = [
     "launch (linked)",
     () =>
       launchPage({ user: { ...user, github }, course, roles: [], token: "t" }),
+  ],
+  [
+    "launch (staff)",
+    () =>
+      launchPage({ user, course, roles: ["Instructor"], token: "t", roster }),
   ],
   ["error", () => errorPage("Link expired", "Some message.")],
   ["linked", () => linkedPage("octocat", "ts123")],
@@ -144,13 +150,72 @@ describe("no colors or fonts outside theme.css", () => {
 });
 
 describe("the launch page's buttons", () => {
-  it("sit in centered .actions paragraphs", () => {
-    const html = String(launchPage({ user, course, roles: [], token: "t" }));
+  it("sit in centered .actions paragraphs and forms", () => {
+    const html = String(
+      launchPage({ user, course, roles: ["Instructor"], token: "t", roster }),
+    );
     expect(html).toMatch(/<p class="actions"><a id="proceed"/);
     expect(html).toMatch(
       /<p class="actions"><button type="button" id="check-status"/,
     );
-    expect(themeSource).toMatch(/\.actions \{\s*text-align: center;\s*\}/);
+    expect(html).toMatch(/<form class="actions" method="post"/);
+    // A form has no margin of its own; this gives it a paragraph's.
+    expect(themeSource).toMatch(
+      /\.actions \{\s*margin: 1em 0;\s*text-align: center;\s*\}/,
+    );
+  });
+});
+
+describe("the launch page's Course roster section", () => {
+  const section = (linked: number, unlinked: number) =>
+    String(
+      launchPage({
+        user,
+        course,
+        roles: ["Instructor"],
+        token: "t",
+        roster: { counts: { linked, unlinked }, token: "r" },
+      }),
+    );
+
+  it.each([
+    [
+      0,
+      0,
+      "0 students have linked a GitHub account. 0 students opened Octoroster but haven't linked one.",
+    ],
+    [
+      1,
+      1,
+      "1 student has linked a GitHub account. 1 student opened Octoroster but hasn't linked one.",
+    ],
+    [
+      2,
+      3,
+      "2 students have linked a GitHub account. 3 students opened Octoroster but haven't linked one.",
+    ],
+  ])("counts %i linked and %i unlinked students", (linked, unlinked, text) => {
+    expect(section(linked, unlinked)).toContain(`<p>${text}</p>`);
+  });
+
+  it("escapes the roster token", () => {
+    const html = String(
+      launchPage({
+        user,
+        course,
+        roles: ["Instructor"],
+        token: "t",
+        roster: { counts: { linked: 0, unlinked: 0 }, token: '"><x>' },
+      }),
+    );
+    expect(html).toContain('value="&quot;&gt;&lt;x&gt;"');
+    expect(html).not.toContain('"><x>');
+  });
+
+  it("is left out without roster data", () => {
+    const html = String(launchPage({ user, course, roles: [], token: "t" }));
+    expect(html).not.toContain("Course roster");
+    expect(html).not.toContain("<form");
   });
 });
 
