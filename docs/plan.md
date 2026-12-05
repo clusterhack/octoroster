@@ -57,7 +57,7 @@ T20 roster/names.ts ──────────┤
 
 - [x] Task 18: CSV encoder (`src/lib/csv.ts`)
 - [x] Task 19: Course role rules (`src/lti/roles.ts`)
-- [ ] Task 20: Exported names: split and title case (`src/roster/names.ts`)
+- [x] Task 20: Exported names: split and title case (`src/roster/names.ts`)
 
 ### Phase 2: Export slice
 

@@ -17,6 +17,7 @@ export default defineConfig({
         "src/lti/**": { lines: 90 },
         "src/lib/**": { lines: 90 },
         "src/github/**": { lines: 90 },
+        "src/roster/**": { lines: 90 },
       },
     },
   },
