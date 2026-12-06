@@ -371,15 +371,22 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
 
 **Acceptance criteria:**
 
-- [ ] The instructor section's column table gains `section`. It says how names are converted (with the `IT 22:544:650:01` → `section-it-22-544-650-01` example), that sections fill in as students open Octoroster, and that several sections are joined with `;` (no space), which may need editing before upload.
-- [ ] The "No sections" known limit is replaced by the two section limits from the spec.
-- [ ] The install section says how to make an existing install send sections, and that until then the column stays blank.
-- [ ] The `mongosh` snippets are unchanged, and `test/readme.test.ts` passes (SC 14).
+- [x] The instructor section's column table gains `section`. It says how names are converted (with the `IT 22:544:650:01` → `section-it-22-544-650-01` example), that sections fill in as students open Octoroster, and that several sections are joined with `;` (no space), which may need editing before upload.
+- [x] The "No sections" known limit is replaced by the two section limits from the spec.
+- [x] The install section says how to make an existing install send sections, and that until then the column stays blank.
+- [x] The `mongosh` snippets are unchanged, and `test/readme.test.ts` passes (SC 14).
 
 **Verification:**
 
-- [ ] `npm run lint` and `npx vitest run test/readme.test.ts`
+- [x] `npm run lint` and `npx vitest run test/readme.test.ts`
 - [ ] The user reads the changed sections.
+
+**Done (2026-12-05).** Only `README.md` changed; the `mongosh` snippets and their test are untouched.
+
+- **Install:** a paragraph for courses installed before sections: edit the tool, add `canvas_course_sections=$Canvas.course.sections` to Custom Fields, or else delete it and add it again By URL. The steps are unverified until Checkpoint V2-C.
+- **Download:** a `section` row in the column table, the conversion with the spec's examples in a table, the `;` join, and how the column fills in.
+- **Known limits:** the spec's three section limits (from visits only, several sections, two names with one value) replace "No sections".
+- **Development:** a `dev:launch` example with `--section`.
 
 **Dependencies:** Task 26
 **Files:** `README.md`

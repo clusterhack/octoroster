@@ -96,7 +96,7 @@ T20 roster/names.ts ──────────┤
 
 - [x] Task 25: Launches record the user's sections
 - [x] Task 26: Section on the launch page and in the export
-- [ ] Task 27: README: the section column and updating the tool in Canvas
+- [x] Task 27: README: the section column and updating the tool in Canvas
 
 ### Checkpoint V2-C: Sections, local and in Canvas (human-assisted)
 

@@ -26,6 +26,19 @@ A **GitHub Link** item now appears in the course navigation, visible to course m
 
 If students see "Octoroster could not read your Canvas login", the tool was installed without access to names and logins. Reinstall it **By URL** as above, which sets the privacy level to Public.
 
+**Courses where Octoroster was installed before it recorded sections.** Octoroster asks Canvas for each user's course sections, for the roster's `section` column. A course keeps the configuration Canvas read when the tool was installed, so an older install sends no sections, and the column stays blank, until its configuration is updated:
+
+1. In **Settings**, open the **Apps** tab, click **View App Configurations**, then the gear next to Octoroster, then **Edit**.
+2. In **Custom Fields**, keep the lines already there and add this one:
+
+   ```text
+   canvas_course_sections=$Canvas.course.sections
+   ```
+
+3. Click **Submit**.
+
+If the form has no **Custom Fields** box, delete Octoroster from the list and add it again **By URL** as above. Nothing recorded in Octoroster is lost either way: it knows courses and people by their Canvas ids, not by the install. After the update, each person's sections are recorded the next time they open Octoroster.
+
 ## For instructors: download the roster for Classroom50
 
 Instructors and TAs see a **Course roster** section on the Octoroster page, below their own details. It says how many students have linked a GitHub account and how many opened Octoroster without linking one. Students don't see it.
@@ -47,8 +60,21 @@ Uploading again is safe: students already in the classroom are left alone. As mo
 | `username` | The GitHub username when the student linked. |
 | `first_name`, `last_name` | From Canvas. When Canvas didn't send the first and last names separately, Octoroster splits the full name: "Last, First", or else the last word is the last name. |
 | `email` | The email address in Canvas, or blank. |
+| `section` | The student's Canvas sections in this course, converted as below, or blank when none is recorded. |
 
 Names are title-cased word by word: "MARY ANN" becomes "Mary Ann", and "o'brien-SMITH" becomes "O'Brien-Smith". A word that mixes upper and lower case, such as "McDonald", is kept as it is. Only the file is changed; Octoroster's records keep the names as Canvas sent them.
+
+Section names are converted for Classroom50: accents are removed, the name is lowercased, its runs of letters and digits are joined with hyphens, and `section-` goes in front unless the name already starts with "section" or "sections":
+
+| Canvas section | In the file |
+| --- | --- |
+| `IT 22:544:650:01` | `section-it-22-544-650-01` |
+| `1` | `section-1` |
+| `Section 1` | `section-1` |
+| `Sections 1-2` | `sections-1-2` |
+| `Lab B (Fri.)` | `section-lab-b-fri` |
+
+A student in several sections gets them all in one cell, in Canvas's section order, joined with `;` and no space: `section-01;section-lab-b`. Classroom50 may read that as a single section, so edit the cell before uploading if that's not what you want. Sections are recorded each time a student opens Octoroster, so the column fills in as students open it, and a section change shows up after their next visit. Octoroster's records and its page keep the section names as Canvas sent them.
 
 Only students are exported. Students who haven't linked are left out, and so are instructors, TAs and observers: add course staff in Classroom50 separately (for example with `gh teacher staff add`).
 
@@ -57,7 +83,9 @@ Only students are exported. Students who haven't linked are left out, and so are
 - **Students who never opened Octoroster aren't listed, and students who dropped the course stay listed.** LTI 1.1 gives Octoroster no full course roster and no drops, only the people who have opened it from the course.
 - **Renamed GitHub accounts:** `username` is the name when the student linked. The web upload goes by `github_id` and asks you to confirm a mismatch; the command-line import fails that row. Use the web upload.
 - **Canvas Test Student:** "Student view" opens Octoroster as a student, so the test student is exported if someone links a GitHub account with it.
-- **No sections:** Octoroster doesn't record Canvas sections, so the file has no `section` column.
+- **Sections come only from students' visits:** a student's `section` is blank until they open Octoroster after the tool's configuration includes sections (see the install section), and a change in Canvas shows up only at their next visit.
+- **Several sections:** they're written as one cell, joined with `;`, which Classroom50 may read as a single section.
+- **Two names, one value:** different Canvas section names can convert to the same value (`Lab A` and `lab-a` both become `section-lab-a`), and those students then share a section in Classroom50.
 
 ## Development
 
@@ -90,6 +118,7 @@ To launch without Canvas, with the server running:
 ```sh
 npm run dev:launch -- --login alice                 # a student
 npm run dev:launch -- --login bob --role Instructor --course cs101
+npm run dev:launch -- --login carol --section "2001:IT 22:544:650:01"   # with a section
 ```
 
 It prints a `file://` URL of a signed launch form; open it in a browser within 5 minutes (each form works once). Run `npm run dev:launch` without options to see them all.
