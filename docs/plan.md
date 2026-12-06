@@ -1,14 +1,14 @@
 # Implementation Plan: Octoroster V2 (roster CSV export)
 
-Source spec: [SPEC-roster-export.md](SPEC-roster-export.md) (approved 2026-12-04, amended 2026-12-05), a delta on [SPEC.md](SPEC.md) (V1)
+Source spec: [SPEC-roster-export.md](SPEC-roster-export.md) (approved 2026-12-04, amended twice on 2026-12-05), a delta on [SPEC.md](SPEC.md) (V1)
 Task details (acceptance criteria, verification, files): [todo.md](todo.md)
 V1 plan and tasks (complete): [plan-v1.md](plan-v1.md), [todo-v1.md](todo-v1.md)
 
-Status: approved (2026-12-04); amended 2026-12-05 for the `POST` download and roster token (Tasks 22, 23)
+Status: approved (2026-12-04); amended 2026-12-05 for the `POST` download and roster token (Tasks 22, 23), and again on 2026-12-05 for Canvas sections (Tasks 25–27, Checkpoint V2-C)
 
 ## Overview
 
-Course staff get a "Download roster (CSV)" button on the launch page. It posts a roster token to a new `POST /roster.csv`, which returns a Classroom50-ready file of the course's linked students. The work follows V1's shape: pure pieces first (CSV encoding, role rules, name handling), then the database query, then the route and the launch-page section, then the README. Two checkpoints come after that. The first is local: a real file, made from the dev setup, is uploaded to Classroom50 before anything is deployed, because whether Classroom50 accepts the file is the riskiest assumption. The second is in the Rutgers Canvas sandbox, for downloading from inside the iframe. The last task folds the delta into `SPEC.md`, which then describes V2.
+Course staff get a "Download roster (CSV)" button on the launch page. It posts a roster token to a new `POST /roster.csv`, which returns a Classroom50-ready file of the course's linked students. The work follows V1's shape: pure pieces first (CSV encoding, role rules, name handling), then the database query, then the route and the launch-page section, then the README. Two checkpoints come after that. The first is local: a real file, made from the dev setup, is uploaded to Classroom50 before anything is deployed, because whether Classroom50 accepts the file is the riskiest assumption. The second is in the Rutgers Canvas sandbox, for downloading from inside the iframe. A later amendment adds Canvas sections: launches record them, the page shows them, and the file gets a `section` column. That's two code tasks, a README task and a third checkpoint, local and then in Canvas. The last task folds the delta into `SPEC.md`, which then describes V2.
 
 Task numbers continue from V1 (Tasks 1–17), so commit messages such as "Task 13" stay unambiguous.
 
@@ -34,6 +34,10 @@ All of these come from the delta spec or follow from V1's design.
 - **Filtering is in JS, not in Mongo.**
   - The query finds a course's enrollments by `courseId` (through the new index) and classifies roles with `isStudent()`. It then loads the linked users with one `$in` query and sorts them by `canvasLoginId` with a code-unit comparison.
   - Course sizes are in the hundreds, so this is cheap. It also keeps one definition of "student".
+- **Sections come from the launch, all or nothing (amended 2026-12-05).**
+  - `config.xml` asks for `$Canvas.course.sections`. `parseLaunch` turns it into a sorted list, or "not sent" / "malformed"; a bad value never fails a launch.
+  - The enrollment's `sections` is replaced only by a valid value, so launches through installs that haven't been updated, which send nothing, never wipe it. `lastLaunchAt` is an upper bound on when it was recorded; there's no extra timestamp.
+  - Names are stored and shown as Canvas sent them. Only the export converts them, with one pure function, `exportSection()`, in `roster/export.ts` (`IT 22:544:650:01` → `section-it-22-544-650-01`).
 - **The new index is created at startup by `ensureIndexes()`, as V1's are.**
   - Deploying needs no migration step and no `.env` change.
   - `createIndexes` is idempotent on a V1 database.
@@ -50,7 +54,11 @@ T20 roster/names.ts ──────────┤
                                           └─ [Checkpoint V2-A: local download + Classroom50 upload]
                                                 └─ T24 README (instructor download, Classroom50 upload, limits)
                                                       └─ [Checkpoint V2-B: Rutgers Canvas sandbox]
-                                                            └─ T25 fold the delta into SPEC.md, final pass
+                                                            └─ T25 config.xml field, parse and store sections
+                                                                  └─ T26 Section row on the page, section column in the file
+                                                                        └─ T27 README (section column, updating the tool in Canvas)
+                                                                              └─ [Checkpoint V2-C: sections, local and in Canvas]
+                                                                                    └─ T28 fold the delta into SPEC.md, final pass
 ```
 
 ## Task List
@@ -84,13 +92,25 @@ T20 roster/names.ts ──────────┤
 - [x] In the Rutgers sandbox, in Chrome: an instructor sees the section and downloads the file from inside the iframe; a test student sees no section (SC 1, 9). Safari and a TA were not checked (skipped by the user, 2026-12-05).
 - [x] Human review
 
-### Phase 4: Completion
+### Phase 4: Canvas sections (amended 2026-12-05)
 
-- [ ] Task 25: Fold the delta into `SPEC.md` (V2), final pass
+- [ ] Task 25: Launches record the user's sections
+- [ ] Task 26: Section on the launch page and in the export
+- [ ] Task 27: README: the section column and updating the tool in Canvas
+
+### Checkpoint V2-C: Sections, local and in Canvas (human-assisted)
+
+- [ ] Checks and coverage pass; locally, a dev student launch with a section shows it, and the downloaded file's `section` column matches and uploads to Classroom50
+- [ ] Deployed; in the sandbox, after the tool's configuration is updated, the test student's real section is on their page and in the instructor's file (SC 19)
+- [ ] Human review
+
+### Phase 5: Completion
+
+- [ ] Task 28: Fold the delta into `SPEC.md` (V2), final pass
 
 ### Checkpoint: Complete
 
-- [ ] All 14 delta success criteria met; V1 criteria still hold
+- [ ] All 19 delta success criteria met; V1 criteria still hold
 - [ ] Coverage targets met (90% or more on lti/lib/github/roster, 80% or more overall)
 - [ ] Ready for review
 
@@ -100,11 +120,13 @@ T20 roster/names.ts ──────────┤
 | --- | --- | --- |
 | Checkpoint V2-A | A Classroom50 test classroom to upload the file into. The dev setup's linked users are real GitHub accounts (linked through the dev OAuth App), so uploading invites them to that classroom. | User |
 | Checkpoint V2-B | Deploy to the VM (`git pull && npm ci && npm run build`, then restart). No `.env` change. Optionally a TA account in the sandbox course. | User |
+| Checkpoint V2-C | Deploy again (no `.env` change). Update Octoroster's configuration in the sandbox course so launches carry sections, then relaunch as the test student and as the instructor. Upload the local file to the Classroom50 test classroom. | User |
 
 ## Parallelization
 
 - Tasks 18, 19 and 20 are independent pure modules.
 - Tasks 22 and 23 both depend on Task 21. They touch different files: the route, `app.ts` and the GitHub routes for one; the launch route and view for the other. So either order works.
+- Tasks 25 and 26 are sequential (26 reads what 25 stores). Task 27 can be written alongside 26.
 - Everything else is sequential.
 
 ## Risks and Mitigations
@@ -115,6 +137,9 @@ T20 roster/names.ts ──────────┤
 | Download from inside the Canvas iframe fails or misbehaves (sandbox, Safari opening a blank tab) | Med | The download form opens in a new tab (`target="_blank"`), as "Proceed to GitHub" does. Unlike that link, a form submission also needs the iframe sandbox's `allow-forms`, which V1 never relied on. Checked at Checkpoint V2-B. If the form is blocked, the fallback is a spec change decided then, not an improvised `GET` link. |
 | Staff or student detection misses a real Canvas role string | Med | `roles.ts` tests use Canvas's real forms: short names, full `urn:lti:role:ims/lis/...` URNs, `Learner/NonCreditLearner` for observers, and the recorded instructor fixture. Checkpoint V2-B covers an instructor and, if available, a TA. |
 | Title-casing or the name split produces odd names | Low | Mixed-case words are left alone, and the split only runs when Canvas sent no given or family name. Both are documented in the README. Only the exported cells change, never the stored data. |
+| `$Canvas.course.sections` arrives in a different shape than the docs describe, or isn't substituted in course navigation | Med | Parsing is all or nothing and never fails a launch, so the worst case is no sections, not a broken tool. Checkpoint V2-C looks at a real launch before the README steps are final. If the shape differs, the parsing rule changes in the spec first. |
+| Existing installs keep the old configuration, so sections never arrive | Med | Expected: the README tells installers how to update the tool, and V2-C confirms the steps. A launch without the field keeps stored sections and still works. |
+| Classroom50 rejects or misreads the `section` column, or a joined "A; B" | Low | The column is documented as optional. Checkpoint V2-C uploads a file with sections. Staff can edit a joined cell before uploading. |
 | Refactoring `tokenHolder` out of the GitHub routes changes their behavior | Low | The refactor is behavior-preserving, and the existing GitHub route and status tests pass unchanged. |
 
 ## Open Questions

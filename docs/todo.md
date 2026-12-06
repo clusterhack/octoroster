@@ -302,9 +302,89 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
 - **Test student:** sees no section and links as before.
 - **Not checked:** Safari and a TA account, both skipped by the user. SC 9 is met for Chrome only.
 
-## Phase 4: Completion
+## Phase 4: Canvas sections (amended 2026-12-05)
 
-### Task 25: Fold the delta into `SPEC.md` (V2), final pass
+Added after Checkpoint V2-B: launches record the user's Canvas sections, the page shows them, and the export gets a `section` column. See "Sections" in the delta spec, and SC 15–19.
+
+### Task 25: Launches record the user's sections
+
+**Description:** `config.xml` asks Canvas for `$Canvas.course.sections`, `parseLaunch` turns `custom_canvas_course_sections` into a sorted list of `{ canvasSectionId, name }` (or "not sent" / "malformed"), and the launch stores it on the enrollment. A launch without a usable value keeps what was stored. Nothing is shown or exported yet.
+
+**Acceptance criteria:**
+
+- [ ] `/lti/config.xml` has `<lticm:property name="canvas_course_sections">$Canvas.course.sections</lticm:property>` in `blti:custom`, after the three V1 fields (SC 15).
+- [ ] `parseSections()` in `src/lti/params.ts` follows the spec's parsing rules:
+  - valid: at most 50 entries, numeric or digit-string ids, non-empty trimmed names; ids become digit strings, duplicates are dropped, the list is sorted by numeric id; `[]` is valid;
+  - not sent: missing, empty, or the literal `$Canvas.course.sections`;
+  - malformed: everything else, all or nothing.
+- [ ] `Launch` carries the result, and `upsertEnrollment` `$set`s `sections` only when the launch sent a valid value. A missing, unsubstituted or malformed value leaves the stored `sections` alone, and the launch succeeds (SC 16).
+- [ ] A malformed value logs `warn` "launch: sections ignored" with `reason: "malformed"` and nothing else from the value. A missing or unsubstituted one logs nothing (SC 10).
+- [ ] `scripts/dev-launch.ts` takes `--section "<id>:<name>"` (repeatable) and `--sections-raw '<value>'`, and sends no sections field when neither is given, as an install that hasn't been updated would. The test fixture's values are made up, not copied from a real launch.
+
+**Verification:**
+
+- [ ] `npx vitest run test/lti test/db test/scripts`
+- [ ] Mutation checks: storing on a "not sent" launch (wiping), not storing `[]`, no sorting, no de-duplication, accepting a partly malformed array, a missing cap, logging the value.
+
+**Dependencies:** Checkpoint V2-B
+**Files:** `src/lti/configXml.ts`, `src/lti/params.ts`, `src/db/enrollments.ts`, `src/db/launches.ts`, `src/lti/launch.ts` (the warning), `scripts/dev-launch.ts`, and tests in `test/lti/params.test.ts`, `test/lti/configXml.test.ts`, `test/lti/launch.test.ts`, `test/db/launch-persistence.test.ts`, `test/scripts/dev-launch.test.ts`, `test/helpers/lti.ts`
+**Scope:** M (small changes across six source files)
+
+### Task 26: Section on the launch page and in the export
+
+**Description:** The launch page's details show the user's sections, and the roster CSV gets a last column, `section`, from the student's enrollment in this course. The page shows names as Canvas sent them, and the file has their export form (`section-it-22-544-650-01`).
+
+**Acceptance criteria:**
+
+- [ ] `exportSection(sections)` follows the spec's export form: NFKD with combining marks removed, lowercase, split on runs of anything but `a`–`z` and `0`–`9`, joined with `-`, prefixed `section-` unless the first piece is already `section` or `sections` (`Section 1` → `section-1`, `Sections 1-2` → `sections-1-2`). Several sections are converted in stored (section-id) order, duplicates dropped, and joined with `;` (no space). It returns `null` for none, `[]`, or names with no letters or digits. The spec's examples are tests.
+- [ ] The launch page shows `<dt>Section</dt>` (or `Sections` for several) after Course, with the stored names as Canvas sent them joined with `"; "`, for every role, and no row when it's `null`. Names are HTML-escaped (SC 17).
+- [ ] `ROSTER_HEADER` ends with `section`. `loadRoster` reads each student's `sections` for this course's enrollment only, and the column holds `exportSection()`, blank when `null`. The stored names are unchanged by an export (SC 2, 18).
+- [ ] A student enrolled in two courses with different sections gets each course's own sections in each file. Enrollments without `sections` export a blank cell (SC 12).
+- [ ] The launch page counts are unchanged; there is no "no section recorded" line.
+
+**Verification:**
+
+- [ ] `npx vitest run test/roster test/lti/launch.test.ts test/views`
+- [ ] Mutation checks: another course's sections, a different separator, unsorted output, no prefix, a repeated prefix (singular or plural), a space after `;`, no accent removal, empty pieces kept, the export form shown on the page, the row shown when empty, the column in the wrong place.
+
+**Dependencies:** Task 25
+**Files:** `src/roster/export.ts`, `src/views/launch.ts`, `test/roster/export.test.ts`, `test/roster/routes.test.ts`, `test/lti/launch.test.ts`, `test/views/layout.test.ts`
+**Scope:** M
+
+### Task 27: README: the section column and updating the tool in Canvas
+
+**Description:** Bring the README up to date with sections: the column, how it fills in, the updated known limits, and, for whoever installs Octoroster, how to update the tool's configuration in Canvas after this deploy. The update steps are written as a draft here and confirmed at Checkpoint V2-C.
+
+**Acceptance criteria:**
+
+- [ ] The instructor section's column table gains `section`. It says how names are converted (with the `IT 22:544:650:01` → `section-it-22-544-650-01` example), that sections fill in as students open Octoroster, and that several sections are joined with `;` (no space), which may need editing before upload.
+- [ ] The "No sections" known limit is replaced by the two section limits from the spec.
+- [ ] The install section says how to make an existing install send sections, and that until then the column stays blank.
+- [ ] The `mongosh` snippets are unchanged, and `test/readme.test.ts` passes (SC 14).
+
+**Verification:**
+
+- [ ] `npm run lint` and `npx vitest run test/readme.test.ts`
+- [ ] The user reads the changed sections.
+
+**Dependencies:** Task 26
+**Files:** `README.md`
+**Scope:** S
+
+### Checkpoint V2-C: Sections, local and in Canvas (human-assisted)
+
+- [ ] `npm run typecheck && npm run lint && npm run test:coverage` pass, with the coverage targets.
+- [ ] Locally: `npm run dev`, then dev launches of a linked student with `--section`, then with no section option (the section stays), then an instructor. The page shows the student's section, and the downloaded file's `section` column matches. That file uploads to the Classroom50 test classroom.
+- [ ] The user deploys. In the Rutgers sandbox:
+  - before the tool's configuration is updated, a test-student launch still works and changes no stored sections;
+  - the user updates the tool's configuration (the steps the README gives, corrected here if they turn out different);
+  - the test student's next launch shows their real section on the page;
+  - the instructor's downloaded file has it in the `section` column (SC 19).
+- [ ] Human review
+
+## Phase 5: Completion
+
+### Task 28: Fold the delta into `SPEC.md` (V2), final pass
 
 **Description:** Make `SPEC.md` describe the system as it now is, mark the delta spec implemented, and run the final checks.
 
@@ -314,7 +394,8 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
   - the Objective and user stories updated (the operator no longer pulls rosters);
   - the "Roster export" decision filled in;
   - the `/roster.csv` route;
-  - the `courseId` index;
+  - the `courseId` index and the `enrollments.sections` field;
+  - the fourth `config.xml` custom field, and the Section row on the launch page;
   - the Project Structure (`lib/csv.ts`, `lib/linkToken.ts`, `lti/roles.ts`, `roster/`, and the V1/V2 plan and task files);
   - the coverage target for `roster/**`;
   - the export success criteria;
@@ -327,12 +408,14 @@ Amended 2026-12-05: first built as `GET /roster.csv?t=<link token>`, then change
 - [ ] `npm run typecheck && npm run lint && npm run test:coverage`
 - [ ] Each delta SC is mapped to a test or checkpoint note.
 
-**Dependencies:** Checkpoint V2-B
+It also records that SC 9 was checked in Chrome only (Safari and a TA skipped).
+
+**Dependencies:** Checkpoint V2-C
 **Files:** `docs/SPEC.md`, `docs/SPEC-roster-export.md`, `docs/plan.md`, `docs/todo.md`
 **Scope:** S
 
 ### Checkpoint: Complete
 
-- [ ] All 14 delta success criteria met; V1 criteria still hold
+- [ ] All 19 delta success criteria met; V1 criteria still hold
 - [ ] Coverage targets met
 - [ ] Ready for review
