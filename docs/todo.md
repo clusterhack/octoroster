@@ -379,7 +379,7 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
 **Verification:**
 
 - [x] `npm run lint` and `npx vitest run test/readme.test.ts`
-- [ ] The user reads the changed sections.
+- [x] The user reads the changed sections.
 
 **Done (2026-12-05).** Only `README.md` changed; the `mongosh` snippets and their test are untouched.
 
@@ -420,7 +420,7 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
 
 **Acceptance criteria:**
 
-- [ ] `SPEC.md` becomes "Spec: Octoroster — V2", with:
+- [x] `SPEC.md` becomes "Spec: Octoroster — V2", with:
   - the Objective and user stories updated (the operator no longer pulls rosters);
   - the "Roster export" decision filled in;
   - the `/roster.csv` route;
@@ -430,15 +430,49 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
   - the coverage target for `roster/**`;
   - the export success criteria;
   - the Deferred list without the roster export, plus the delta's deferred items.
-- [ ] `SPEC-roster-export.md` gets `Status: implemented (<date>)`.
-- [ ] Every task and checkpoint here and in `plan.md` is ticked, with evidence for each SC.
+- [x] `SPEC-roster-export.md` gets `Status: implemented (<date>)`.
+- [x] Every task and checkpoint here and in `plan.md` is ticked, with evidence for each SC.
 
 **Verification:**
 
-- [ ] `npm run typecheck && npm run lint && npm run test:coverage`
-- [ ] Each delta SC is mapped to a test or checkpoint note.
+- [x] `npm run typecheck && npm run lint && npm run test:coverage`
+- [x] Each delta SC is mapped to a test or checkpoint note.
 
 It also records that SC 9 was checked in Chrome only (Safari and a TA skipped).
+
+**Done (2026-12-06).** `SPEC.md` is now "Spec: Octoroster — V2":
+- **Objective:** user stories 7–9 for the export; the operator no longer pulls rosters.
+- **Key decisions:** the "Roster export" row, and a new "Canvas sections" row; "Canvas install" lists the fourth custom field.
+- **Routes and data model:** `POST /roster.csv`; the `courseId` index; `enrollments.sections`, with its parsing and storage rules.
+- **New "Roster export" section:** the delta's New Behavior, including the Section row on the launch page.
+- **Other sections:** Project Structure, Testing (with `src/roster/**` at 90%), Boundaries, and the Deferred list, which now holds the delta's deferred items.
+- **Success criteria:** 16–31 are delta SC 1–10, 12 and 15–19; SC 14 and 15 absorb the coverage and README criteria. SC 24 says Chrome only.
+
+The delta spec says `Status: implemented (2026-12-06)`. `npm run typecheck && npm run lint && npm run test:coverage` pass: 575 tests, 94.18% lines overall, and 100% lines on `src/lti`, `src/lib`, `src/github` and `src/roster`.
+
+Evidence for each delta SC:
+
+| SC | Evidence |
+| --- | --- |
+| 1 | Task 23 (`test/lti/launch.test.ts`: staff and student pages, counts, the form, no token in URLs); Checkpoint V2-B |
+| 2 | Task 22 (`test/roster/routes.test.ts`: status, headers, rows); Task 26 (the `section` header) |
+| 3 | Task 21 (`test/roster/export.test.ts`: students only, linked only, other courses); Task 22 (cross-course isolation) |
+| 4 | Task 20 (`test/roster/names.test.ts`); Task 22 (stored users unchanged by an export) |
+| 5 | Task 18 (`test/lib/csv.test.ts`, round-trip through a CSV parser) |
+| 6 | Task 22 (`test/roster/routes.test.ts`, `test/roster/token.test.ts`, and the GitHub routes refusing a roster token) |
+| 7 | Task 22 (the demotion test) |
+| 8 | Checkpoint V2-A (upload to a test classroom); again at Checkpoint V2-C, with a `section` column |
+| 9 | Checkpoint V2-B, **Chrome only**: Safari and a TA account were skipped |
+| 10 | Task 22 (roster log tests); Task 25 (the warning carries only `reason`); server logs read at Checkpoints V2-A and V2-C |
+| 11 | The whole V1 suite still passes; Checkpoint V2-B (the test student links as before) |
+| 12 | Task 21 (`test/db/launch-persistence.test.ts`: the index added to a V1 database); Task 26 (enrollments without `sections`) |
+| 13 | `npm run test:coverage` above, with `src/roster/**` in `vitest.config.ts` |
+| 14 | Tasks 24 and 27; `test/readme.test.ts` |
+| 15 | Task 25 (`test/lti/configXml.test.ts`); the deployed `config.xml` at Checkpoint V2-C |
+| 16 | Task 25 (`test/lti/params.test.ts`, `test/db/launch-persistence.test.ts`, `test/lti/launch.test.ts`) |
+| 17 | Task 26 (`test/lti/launch.test.ts`) |
+| 18 | Task 26 (`test/roster/export.test.ts`, `test/roster/routes.test.ts`) |
+| 19 | Checkpoint V2-C (sandbox) |
 
 **Dependencies:** Checkpoint V2-C
 **Files:** `docs/SPEC.md`, `docs/SPEC-roster-export.md`, `docs/plan.md`, `docs/todo.md`
@@ -446,6 +480,6 @@ It also records that SC 9 was checked in Chrome only (Safari and a TA skipped).
 
 ### Checkpoint: Complete
 
-- [ ] All 19 delta success criteria met; V1 criteria still hold
-- [ ] Coverage targets met
-- [ ] Ready for review
+- [x] All 19 delta success criteria met; V1 criteria still hold
+- [x] Coverage targets met
+- [x] Ready for review

@@ -1,6 +1,6 @@
 # Spec Delta: Roster CSV export (V2)
 
-Status: approved (2026-12-04); amended 2026-12-05 (the download is a `POST` carrying a separate roster token; Canvas sections are recorded at launch and exported)
+Status: implemented (2026-12-06), and folded into [SPEC.md](SPEC.md), which now describes V2. Approved (2026-12-04); amended 2026-12-05 (the download is a `POST` carrying a separate roster token; Canvas sections are recorded at launch and exported).
 Base spec: [SPEC.md](SPEC.md) (V1, implemented 2026-12-04). Everything not changed here is inherited from it, including Tech Stack, Commands, Code Style and Boundaries.
 Implements the deferred item "**V2: roster CSV export** for instructors, in Classroom50's expected format".
 

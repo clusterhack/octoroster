@@ -106,13 +106,13 @@ T20 roster/names.ts ──────────┤
 
 ### Phase 5: Completion
 
-- [ ] Task 28: Fold the delta into `SPEC.md` (V2), final pass
+- [x] Task 28: Fold the delta into `SPEC.md` (V2), final pass
 
 ### Checkpoint: Complete
 
-- [ ] All 19 delta success criteria met; V1 criteria still hold
-- [ ] Coverage targets met (90% or more on lti/lib/github/roster, 80% or more overall)
-- [ ] Ready for review
+- [x] All 19 delta success criteria met; V1 criteria still hold
+- [x] Coverage targets met (90% or more on lti/lib/github/roster, 80% or more overall)
+- [x] Ready for review
 
 ## Human Actions Needed
 
