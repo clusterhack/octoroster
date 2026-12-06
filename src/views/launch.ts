@@ -2,6 +2,7 @@ import type { CourseDoc } from "../db/courses.js";
 import type { UserDoc } from "../db/users.js";
 import { html, type SafeHtml } from "../lib/html.js";
 import { TOKEN_TTL_MS } from "../lib/token.js";
+import type { CourseSection } from "../lti/params.js";
 import { shortRoleNames } from "../lti/roles.js";
 import type { RosterCounts } from "../roster/export.js";
 import { page } from "./layout.js";
@@ -11,6 +12,8 @@ export interface LaunchPageData {
   course: CourseDoc;
   /** Course roles only (not ext_roles). */
   roles: readonly string[];
+  /** The user's stored sections in this course, if any are recorded. */
+  sections?: readonly CourseSection[];
   /** Signed link token for /github/start (unused once linked). */
   token: string;
   /** Course staff only: the student counts and a roster token. */
@@ -92,6 +95,18 @@ function displayName(user: UserDoc): string {
   );
 }
 
+/**
+ * The user's sections as Canvas sent them, in section-id order; nothing
+ * when none is recorded. (The CSV uses a different form: exportSection.)
+ */
+function sectionRow(sections: readonly CourseSection[] | undefined) {
+  if (sections === undefined || sections.length === 0) return null;
+  const label = sections.length === 1 ? "Section" : "Sections";
+  return html`<dt>${label}</dt>
+<dd>${sections.map((s) => s.name).join("; ")}</dd>
+`;
+}
+
 /** The counts, with singular forms for one student. */
 function countsText({ linked, unlinked }: RosterCounts): SafeHtml {
   const linkedText =
@@ -129,6 +144,7 @@ export function launchPage({
   user,
   course,
   roles,
+  sections,
   token,
   roster,
 }: LaunchPageData): SafeHtml {
@@ -171,7 +187,7 @@ ${LINK_STATUS_SCRIPT}`;
 <dd>${user.canvasLoginId}</dd>
 <dt>Course</dt>
 <dd>${course.title ?? course.label ?? "(untitled course)"}</dd>
-<dt>Role</dt>
+${sectionRow(sections)}<dt>Role</dt>
 <dd>${shortRoleNames(roles).join(", ") || "(none)"}</dd>
 ${github}${staffOnly}`,
   );

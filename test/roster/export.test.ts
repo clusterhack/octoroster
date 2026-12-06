@@ -2,9 +2,10 @@ import type { Db, ObjectId } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordLaunch } from "../../src/db/launches.js";
 import { linkGithub, type UserDoc } from "../../src/db/users.js";
-import type { LaunchUser } from "../../src/lti/params.js";
+import type { CourseSection, LaunchUser } from "../../src/lti/params.js";
 import {
   ROSTER_HEADER,
+  exportSection,
   loadRoster,
   rosterCounts,
   rosterCsv,
@@ -43,6 +44,7 @@ async function launch(
   courseKey: string,
   roles: string[],
   profile: Partial<LaunchUser> = {},
+  sections?: CourseSection[],
 ) {
   launches += 1;
   const { user, course } = await recordLaunch(
@@ -69,7 +71,10 @@ async function launch(
       },
       roles,
       extRoles: [],
-      sections: { status: "not-sent" },
+      sections:
+        sections === undefined
+          ? { status: "not-sent" }
+          : { status: "sent", sections },
     },
     new Date(T0.getTime() + launches * 1000),
   );
@@ -163,6 +168,32 @@ describe("loadRoster", () => {
     ]);
   });
 
+  it("gives each student their sections in this course only", async () => {
+    const section = (id: string, name: string) => ({
+      canvasSectionId: id,
+      name,
+    });
+    // cross1 is a student in 111 and an instructor in 222: each enrollment
+    // has its own sections. b222 has sections only in 222.
+    await launch("cross1", "111", [LEARNER], {}, [section("1", "Lab A")]);
+    await launch("cross1", "222", [INSTRUCTOR], {}, [section("2", "Staff")]);
+    await launch("b222", "222", [LEARNER], {}, [section("3", "Section 9")]);
+    await launch("abc123", "111", [LEARNER], {}, []);
+
+    const roster = await loadRoster(db, courses["111"] as ObjectId);
+    expect(
+      Object.fromEntries(roster.map((u) => [u.canvasLoginId, u.sections])),
+    ).toEqual({
+      Zed9: undefined,
+      abc123: [],
+      cross1: [section("1", "Lab A")],
+      mno345: undefined,
+    });
+    expect(
+      (await loadRoster(db, courses["222"] as ObjectId)).map((u) => u.sections),
+    ).toEqual([[section("3", "Section 9")]]);
+  });
+
   it("is empty for a course with no linked students", async () => {
     await launch("solo", "333", [LEARNER]);
     expect(await loadRoster(db, courses["333"] as ObjectId)).toEqual([]);
@@ -241,10 +272,30 @@ describe("rosterCsv", () => {
         student("def456", { name: "Smith, John" }, { id: 4242, login: "js" }),
       ]),
     ).toBe(
-      "netid,github_id,username,first_name,last_name,email\r\n" +
-        "abc123,583231,octocat,Mary Ann,O'Brien,m@example.edu\r\n" +
-        "def456,4242,js,John,Smith,\r\n",
+      "netid,github_id,username,first_name,last_name,email,section\r\n" +
+        "abc123,583231,octocat,Mary Ann,O'Brien,m@example.edu,\r\n" +
+        "def456,4242,js,John,Smith,,\r\n",
     );
+  });
+
+  it("ends each row with the section cell", () => {
+    const csv = rosterCsv([
+      {
+        ...student("abc123", { givenName: "A", familyName: "B" }),
+        sections: [
+          { canvasSectionId: "1", name: "IT 22:544:650:01" },
+          { canvasSectionId: "2", name: "Lab B" },
+        ],
+      },
+      { ...student("def456", {}), sections: [] },
+    ]);
+    expect(csv.split("\r\n")).toEqual([
+      "netid,github_id,username,first_name,last_name,email,section",
+      "abc123,583231,octocat,A,B,,section-it-22-544-650-01;section-lab-b",
+      "def456,583231,octocat,,,,",
+      "",
+    ]);
+    expect(ROSTER_HEADER.at(-1)).toBe("section");
   });
 
   it("is header-only for no users", () => {
@@ -259,6 +310,67 @@ describe("rosterCsv", () => {
       "a",
       "",
     ]);
+  });
+});
+
+describe("exportSection", () => {
+  const one = (name: string) => exportSection([{ canvasSectionId: "1", name }]);
+  const many = (...names: string[]) =>
+    exportSection(
+      names.map((name, i) => ({ canvasSectionId: String(i + 1), name })),
+    );
+
+  it.each([
+    // The spec's examples.
+    ["1", "section-1"],
+    ["Section 1", "section-1"],
+    ["SECTION_02", "section-02"],
+    ["Sections 1-2", "sections-1-2"],
+    ["IT 22:544:650:01", "section-it-22-544-650-01"],
+    ["Lab B (Fri.)", "section-lab-b-fri"],
+    ["Sección 2", "section-seccion-2"],
+    // More cases.
+    ["section", "section"],
+    ["SECTIONS", "sections"],
+    ["Sectional 3", "section-sectional-3"],
+    ["Sec 3", "section-sec-3"],
+    ["  --Lab   A--  ", "section-lab-a"],
+    ["Ünïcödé Çafé", "section-unicode-cafe"],
+    ["ﬁrst²", "section-first2"],
+    ["Straße 1", "section-stra-e-1"],
+    ["Ελληνικά 5", "section-5"],
+    ["=1+2", "section-1-2"],
+    ["a,b;c", "section-a-b-c"],
+  ])("converts %j to %j", (name, expected) => {
+    expect(one(name)).toBe(expected);
+  });
+
+  it("is null when no letters or digits are left", () => {
+    expect(one("—")).toBeNull();
+    expect(one("Ελληνικά")).toBeNull();
+  });
+
+  it("is null for no sections or an empty list", () => {
+    expect(exportSection(undefined)).toBeNull();
+    expect(exportSection([])).toBeNull();
+  });
+
+  it("joins several sections with ';' and no space, in the given order", () => {
+    expect(many("Lab B", "IT 22:544:650:01")).toBe(
+      "section-lab-b;section-it-22-544-650-01",
+    );
+  });
+
+  it("drops duplicates after conversion, keeping the first, and skips empty ones", () => {
+    expect(many("Lab A", "—", "lab-a", "Section Lab A", "Lab B")).toBe(
+      "section-lab-a;section-lab-b",
+    );
+  });
+
+  it("never needs CSV quoting or neutralization", () => {
+    for (const name of ["=cmd()", '"q", r', "@x", "-1", "+1", "\tTab"]) {
+      expect(one(name)).toMatch(/^sections?(-[a-z0-9]+)*$/);
+    }
   });
 });
 

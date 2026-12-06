@@ -54,6 +54,20 @@ const PAGES: [string, () => { toString(): string }][] = [
       launchPage({ user: { ...user, github }, course, roles: [], token: "t" }),
   ],
   [
+    "launch (with sections)",
+    () =>
+      launchPage({
+        user,
+        course,
+        roles: [],
+        sections: [
+          { canvasSectionId: "1", name: "Section 01" },
+          { canvasSectionId: "2", name: "Lab B" },
+        ],
+        token: "t",
+      }),
+  ],
+  [
     "launch (staff)",
     () =>
       launchPage({ user, course, roles: ["Instructor"], token: "t", roster }),

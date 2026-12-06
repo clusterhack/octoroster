@@ -344,16 +344,22 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
 
 **Acceptance criteria:**
 
-- [ ] `exportSection(sections)` follows the spec's export form: NFKD with combining marks removed, lowercase, split on runs of anything but `a`–`z` and `0`–`9`, joined with `-`, prefixed `section-` unless the first piece is already `section` or `sections` (`Section 1` → `section-1`, `Sections 1-2` → `sections-1-2`). Several sections are converted in stored (section-id) order, duplicates dropped, and joined with `;` (no space). It returns `null` for none, `[]`, or names with no letters or digits. The spec's examples are tests.
-- [ ] The launch page shows `<dt>Section</dt>` (or `Sections` for several) after Course, with the stored names as Canvas sent them joined with `"; "`, for every role, and no row when it's `null`. Names are HTML-escaped (SC 17).
-- [ ] `ROSTER_HEADER` ends with `section`. `loadRoster` reads each student's `sections` for this course's enrollment only, and the column holds `exportSection()`, blank when `null`. The stored names are unchanged by an export (SC 2, 18).
-- [ ] A student enrolled in two courses with different sections gets each course's own sections in each file. Enrollments without `sections` export a blank cell (SC 12).
-- [ ] The launch page counts are unchanged; there is no "no section recorded" line.
+- [x] `exportSection(sections)` follows the spec's export form: NFKD with combining marks removed, lowercase, split on runs of anything but `a`–`z` and `0`–`9`, joined with `-`, prefixed `section-` unless the first piece is already `section` or `sections` (`Section 1` → `section-1`, `Sections 1-2` → `sections-1-2`). Several sections are converted in stored (section-id) order, duplicates dropped, and joined with `;` (no space). It returns `null` for none, `[]`, or names with no letters or digits. The spec's examples are tests.
+- [x] The launch page shows `<dt>Section</dt>` (or `Sections` for several) after Course, with the stored names as Canvas sent them joined with `"; "`, for every role, and no row when it's `null`. Names are HTML-escaped (SC 17).
+- [x] `ROSTER_HEADER` ends with `section`. `loadRoster` reads each student's `sections` for this course's enrollment only, and the column holds `exportSection()`, blank when `null`. The stored names are unchanged by an export (SC 2, 18).
+- [x] A student enrolled in two courses with different sections gets each course's own sections in each file. Enrollments without `sections` export a blank cell (SC 12).
+- [x] The launch page counts are unchanged; there is no "no section recorded" line.
 
 **Verification:**
 
-- [ ] `npx vitest run test/roster test/lti/launch.test.ts test/views`
-- [ ] Mutation checks: another course's sections, a different separator, unsorted output, no prefix, a repeated prefix (singular or plural), a space after `;`, no accent removal, empty pieces kept, the export form shown on the page, the row shown when empty, the column in the wrong place.
+- [x] `npx vitest run test/roster test/lti/launch.test.ts test/views`
+- [x] Mutation checks: another course's sections, a different separator, unsorted output, no prefix, a repeated prefix (singular or plural), a space after `;`, no accent removal, empty pieces kept, the export form shown on the page, the row shown when empty, the column in the wrong place.
+
+**Done (2026-12-05).** 34 new tests; 575 in all. `export.ts` is at 100% lines.
+- **`exportSection`** (`test/roster/export.test.ts`): the spec's seven examples, plus the bare `section`/`sections`, `Sectional 3` and `Sec 3` (prefixed), runs of punctuation at either end, accents, ligatures and superscripts (NFKD), `ß` and Greek (separators), formula-like names, a name with no letters or digits, none or `[]`, the `;` join in stored order, and duplicates after conversion.
+- **Export:** each student's cell comes from their enrollment in this course only, including a student who is an instructor elsewhere; `[]` and no recorded sections both give a blank cell; `section` is the last header column. Through the route, an export leaves the stored names unchanged.
+- **Launch page:** the row sits between Course and Role, says "Section" or "Sections", shows names as Canvas sent them joined with `"; "` (never the export form), is left out for none or `[]`, still shows the stored sections on a later launch that didn't send any, appears for staff too, and escapes names. The theme tests include a page with sections.
+- **Mutation checks:** 22 caught. Two survivors are equivalent: building the sections map from all enrollments (only students are looked up) and splitting on each character (the empty pieces are filtered anyway).
 
 **Dependencies:** Task 25
 **Files:** `src/roster/export.ts`, `src/views/launch.ts`, `test/roster/export.test.ts`, `test/roster/routes.test.ts`, `test/lti/launch.test.ts`, `test/views/layout.test.ts`

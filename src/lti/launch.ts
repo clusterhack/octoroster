@@ -171,6 +171,7 @@ export function registerLaunchRoute(app: FastifyInstance, deps: AppDeps): void {
         user: records.user,
         course: records.course,
         roles: launch.roles,
+        sections: records.enrollment.sections,
         token,
         roster,
       }),

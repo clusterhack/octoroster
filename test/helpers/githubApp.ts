@@ -11,7 +11,7 @@ import type { Config } from "../../src/config.js";
 import { ensureIndexes } from "../../src/db/client.js";
 import { recordLaunch } from "../../src/db/launches.js";
 import { createGithubClient } from "../../src/github/oauth.js";
-import type { LaunchUser } from "../../src/lti/params.js";
+import type { CourseSection, LaunchUser } from "../../src/lti/params.js";
 import { signToken } from "../../src/lib/token.js";
 import { signRosterToken } from "../../src/roster/token.js";
 import { createTestDb } from "./db.js";
@@ -33,6 +33,8 @@ export interface LaunchedUserOptions {
   profile?: Partial<
     Pick<LaunchUser, "name" | "givenName" | "familyName" | "email">
   >;
+  /** Sections the launch sent (default: none sent). */
+  sections?: CourseSection[];
 }
 
 export interface GithubTestApp {
@@ -106,7 +108,10 @@ async function launch(
       },
       roles: options.roles ?? ["Learner"],
       extRoles: [],
-      sections: { status: "not-sent" },
+      sections:
+        options.sections === undefined
+          ? { status: "not-sent" }
+          : { status: "sent", sections: options.sections },
     },
     now,
   );

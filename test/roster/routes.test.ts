@@ -14,7 +14,7 @@ import {
 
 const NOW = new Date("2027-01-15T10:00:00Z");
 const config = testConfig();
-const HEADER = "netid,github_id,username,first_name,last_name,email";
+const HEADER = "netid,github_id,username,first_name,last_name,email,section";
 const INSTRUCTOR = "Instructor";
 const TA = "urn:lti:role:ims/lis/TeachingAssistant";
 const FORM = "application/x-www-form-urlencoded";
@@ -108,8 +108,54 @@ describe("POST /roster.csv for course staff", () => {
     expect(res.headers["set-cookie"]).toBeUndefined();
     expect(res.body).toBe(
       `${HEADER}\r\n` +
-        "abc123,1002,gh-abc123,Given Abc123,Family,abc123@example.edu\r\n" +
-        "mno345,1001,gh-mno345,Given Mno345,Family,mno345@example.edu\r\n",
+        "abc123,1002,gh-abc123,Given Abc123,Family,abc123@example.edu,\r\n" +
+        "mno345,1001,gh-mno345,Given Mno345,Family,mno345@example.edu,\r\n",
+    );
+  });
+
+  it("exports each student's sections in this course, in their export form", async () => {
+    await linkedStudent("abc123", {
+      sections: [
+        { canvasSectionId: "3001", name: "IT 22:544:650:01" },
+        { canvasSectionId: "3002", name: "Section 1" },
+      ],
+    });
+    await linkedStudent("mno345", {
+      sections: [{ canvasSectionId: "3003", name: "Lab B (Fri.)" }],
+    });
+    await linkedStudent("pqr678"); // no sections recorded
+    // abc123 is also a student elsewhere, in another section.
+    await t.launchedUser("abc123", {
+      contextId: "ctx-B",
+      sections: [{ canvasSectionId: "4001", name: "Other Course 9" }],
+    });
+    const before = await t.db
+      .collection("enrollments")
+      .find()
+      .sort({ _id: 1 })
+      .toArray();
+    const { rosterToken } = await t.launchedUser("prof1", {
+      roles: [INSTRUCTOR],
+      sections: [{ canvasSectionId: "3001", name: "IT 22:544:650:01" }],
+    });
+
+    const res = await download(rosterToken);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.split("\r\n")).toEqual([
+      HEADER,
+      "abc123,1001,gh-abc123,Given Abc123,Family,abc123@example.edu,section-it-22-544-650-01;section-1",
+      "mno345,1002,gh-mno345,Given Mno345,Family,mno345@example.edu,section-lab-b-fri",
+      "pqr678,1003,gh-pqr678,Given Pqr678,Family,pqr678@example.edu,",
+      "",
+    ]);
+    // The stored names are left as Canvas sent them.
+    const after = await t.db
+      .collection("enrollments")
+      .find({ _id: { $in: before.map((e) => e._id) } })
+      .sort({ _id: 1 })
+      .toArray();
+    expect(after.map((e) => e.sections as unknown)).toEqual(
+      before.map((e) => e.sections as unknown),
     );
   });
 

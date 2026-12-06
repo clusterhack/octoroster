@@ -268,6 +268,71 @@ describe("sections", () => {
     expect(await storedSections()).toEqual([]);
   });
 
+  const COURSE_ROW = "<dt>Course</dt>\n<dd>Intro to Computing</dd>\n";
+
+  it("shows the user's sections as Canvas sent them, after Course", async () => {
+    const res = await post(signed({ custom_canvas_course_sections: SECTIONS }));
+    expect(res.body).toContain(
+      `${COURSE_ROW}<dt>Sections</dt>\n<dd>Section Omega; Lab Zeta</dd>\n<dt>Role</dt>`,
+    );
+    expect(res.body).not.toContain("section-");
+  });
+
+  it("says Section for one section", async () => {
+    const res = await post(
+      signed({
+        custom_canvas_course_sections:
+          '[{"id": 7, "name": "IT 22:544:650:01"}]',
+      }),
+    );
+    expect(res.body).toContain(
+      `${COURSE_ROW}<dt>Section</dt>\n<dd>IT 22:544:650:01</dd>\n<dt>Role</dt>`,
+    );
+  });
+
+  it.each([
+    ["no field was ever sent", []],
+    ["the latest list is empty", [SECTIONS, "[]"]],
+  ])("shows no section row when %s", async (_label, values) => {
+    let res = await post(signed());
+    for (const value of values) {
+      res = await post(signed({ custom_canvas_course_sections: value }));
+    }
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain(`${COURSE_ROW}<dt>Role</dt>`);
+    expect(res.body).not.toMatch(/<dt>Sections?<\/dt>/);
+  });
+
+  it("shows the stored sections on a later launch that doesn't send them", async () => {
+    await post(signed({ custom_canvas_course_sections: SECTIONS }));
+    const res = await post(signed());
+    expect(res.body).toContain("<dd>Section Omega; Lab Zeta</dd>");
+  });
+
+  it("shows sections to staff too", async () => {
+    const res = await post(
+      signed({
+        roles: "Instructor",
+        custom_canvas_course_sections: '[{"id": 7, "name": "Section 01"}]',
+      }),
+    );
+    expect(res.body).toContain("<dt>Section</dt>\n<dd>Section 01</dd>");
+  });
+
+  it("escapes section names", async () => {
+    const res = await post(
+      signed({
+        custom_canvas_course_sections: JSON.stringify([
+          { id: 7, name: `<b>O'Neil & "Co"</b>` },
+        ]),
+      }),
+    );
+    expect(res.body).toContain(
+      "<dd>&lt;b&gt;O&#39;Neil &amp; &quot;Co&quot;&lt;/b&gt;</dd>",
+    );
+    expect(res.body).not.toContain("<b>O");
+  });
+
   it("leaves a launch without the field with no sections stored", async () => {
     expect((await post(signed())).statusCode).toBe(200);
     expect(await db.collection("enrollments").findOne({})).not.toHaveProperty(
@@ -316,7 +381,10 @@ describe("Course roster section", () => {
 
   /** Two linked students and one unlinked one in ctx-1. */
   async function seedCourse() {
-    await launchAs("s1", "9001", "Learner");
+    await launchAs("s1", "9001", "Learner", {
+      custom_canvas_course_sections:
+        '[{"id": 3002, "name": "Lab B"}, {"id": 3001, "name": "IT 22:544:650:01"}]',
+    });
     await launchAs("s2", "9002", "Learner");
     await launchAs("s3", "9003", "Learner");
     await linkStudent("s1", 501);
@@ -403,9 +471,9 @@ describe("Course roster section", () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers["content-type"]).toBe("text/csv; charset=utf-8");
     expect(res.body.split("\r\n")).toEqual([
-      "netid,github_id,username,first_name,last_name,email",
-      "s1,501,gh-s1,Given,S1,s1@example.edu",
-      "s2,502,gh-s2,Given,S2,s2@example.edu",
+      "netid,github_id,username,first_name,last_name,email,section",
+      "s1,501,gh-s1,Given,S1,s1@example.edu,section-it-22-544-650-01;section-lab-b",
+      "s2,502,gh-s2,Given,S2,s2@example.edu,",
       "",
     ]);
   });
