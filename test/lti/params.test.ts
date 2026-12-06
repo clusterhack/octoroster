@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { OAuthParams } from "../../src/lti/oauth1.js";
-import { parseLaunch } from "../../src/lti/params.js";
+import {
+  MAX_SECTIONS,
+  parseLaunch,
+  parseSections,
+} from "../../src/lti/params.js";
 
 function canvasLaunch(): Record<string, string | string[]> {
   return {
@@ -57,6 +61,7 @@ describe("parseLaunch: complete launch", () => {
         "urn:lti:instrole:ims/lis/Student",
         "urn:lti:role:ims/lis/Learner",
       ],
+      sections: { status: "not-sent" },
     });
   });
 
@@ -230,5 +235,186 @@ describe("parseLaunch: required context", () => {
     delete params.context_id;
     delete params.user_id;
     expect(parseLaunch(params)).toMatchObject({ kind: "missing-identity" });
+  });
+});
+
+describe("parseSections", () => {
+  const json = (value: unknown) => JSON.stringify(value);
+
+  it("reads Canvas's JSON array of { id, name }", () => {
+    expect(
+      parseSections(
+        json([
+          { id: 2001, name: "IT 22:544:650:01" },
+          { id: 2002, name: "Lab B" },
+        ]),
+      ),
+    ).toEqual({
+      status: "sent",
+      sections: [
+        { canvasSectionId: "2001", name: "IT 22:544:650:01" },
+        { canvasSectionId: "2002", name: "Lab B" },
+      ],
+    });
+  });
+
+  it("sorts by numeric id, not text", () => {
+    const result = parseSections(
+      json([
+        { id: 100, name: "C" },
+        { id: 9, name: "A" },
+        { id: "20", name: "B" },
+      ]),
+    );
+    expect(result).toEqual({
+      status: "sent",
+      sections: [
+        { canvasSectionId: "9", name: "A" },
+        { canvasSectionId: "20", name: "B" },
+        { canvasSectionId: "100", name: "C" },
+      ],
+    });
+  });
+
+  it("accepts digit-string ids and makes every id canonical digits", () => {
+    expect(
+      parseSections(
+        json([
+          { id: "007", name: "Seven" },
+          { id: 0, name: "Zero" },
+          { id: "123456789012345678901", name: "Big" },
+        ]),
+      ),
+    ).toEqual({
+      status: "sent",
+      sections: [
+        { canvasSectionId: "0", name: "Zero" },
+        { canvasSectionId: "7", name: "Seven" },
+        { canvasSectionId: "123456789012345678901", name: "Big" },
+      ],
+    });
+  });
+
+  it("trims names but keeps their text and case", () => {
+    expect(parseSections(json([{ id: 1, name: "  Sección  B " }]))).toEqual({
+      status: "sent",
+      sections: [{ canvasSectionId: "1", name: "Sección  B" }],
+    });
+  });
+
+  it("drops a repeated id, keeping its first name", () => {
+    expect(
+      parseSections(
+        json([
+          { id: 5, name: "First" },
+          { id: "5", name: "Second" },
+          { id: "05", name: "Third" },
+        ]),
+      ),
+    ).toEqual({
+      status: "sent",
+      sections: [{ canvasSectionId: "5", name: "First" }],
+    });
+  });
+
+  it("ignores fields other than id and name", () => {
+    expect(
+      parseSections(json([{ id: 1, name: "A", sis_id: "X", extra: [1] }])),
+    ).toEqual({
+      status: "sent",
+      sections: [{ canvasSectionId: "1", name: "A" }],
+    });
+  });
+
+  it("accepts an empty array (no active section) and surrounding whitespace", () => {
+    expect(parseSections("[]")).toEqual({ status: "sent", sections: [] });
+    expect(parseSections(` \n${json([{ id: 1, name: "A" }])}\t`)).toEqual({
+      status: "sent",
+      sections: [{ canvasSectionId: "1", name: "A" }],
+    });
+  });
+
+  it(`accepts up to ${String(MAX_SECTIONS)} sections`, () => {
+    const many = (n: number) =>
+      json(
+        Array.from({ length: n }, (_, i) => ({ id: i, name: `S${String(i)}` })),
+      );
+    expect(MAX_SECTIONS).toBe(50);
+    const ok = parseSections(many(MAX_SECTIONS));
+    expect(ok.status === "sent" && ok.sections.length).toBe(MAX_SECTIONS);
+    expect(parseSections(many(MAX_SECTIONS + 1))).toEqual({
+      status: "malformed",
+    });
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["blank", "   "],
+    ["unsubstituted", "$Canvas.course.sections"],
+    ["unsubstituted, padded", " $Canvas.course.sections "],
+  ])("is not sent when %s", (_label, value) => {
+    expect(parseSections(value)).toEqual({ status: "not-sent" });
+  });
+
+  it.each([
+    ["repeated field", ["[]", "[]"]],
+    ["not JSON", "Section 01"],
+    ["truncated JSON", '[{"id": 1, "name": "A"}'],
+    ["another variable", "$Canvas.course.sectionIds"],
+    ["an object", json({ id: 1, name: "A" })],
+    ["a string", json("Section 01")],
+    ["null", "null"],
+    ["a number", "1"],
+    ["a null entry", json([null])],
+    ["an array entry", json([[1, "A"]])],
+    ["a string entry", json(["Section 01"])],
+    ["no id", json([{ name: "A" }])],
+    ["no name", json([{ id: 1 }])],
+    ["an empty name", json([{ id: 1, name: "" }])],
+    ["a blank name", json([{ id: 1, name: "  " }])],
+    ["a numeric name", json([{ id: 1, name: 5 }])],
+    ["a negative id", json([{ id: -1, name: "A" }])],
+    ["a fractional id", json([{ id: 1.5, name: "A" }])],
+    ["an unsafe integer id", '[{"id": 1e21, "name": "A"}]'],
+    ["a non-digit string id", json([{ id: "12a", name: "A" }])],
+    ["a signed string id", json([{ id: "+1", name: "A" }])],
+    ["an empty string id", json([{ id: "", name: "A" }])],
+    ["a boolean id", json([{ id: true, name: "A" }])],
+  ])("is malformed with %s", (_label, value) => {
+    expect(parseSections(value)).toEqual({ status: "malformed" });
+  });
+
+  it("is all or nothing: one bad entry makes the whole value malformed", () => {
+    expect(
+      parseSections(
+        json([
+          { id: 1, name: "Good" },
+          { id: 2, name: "" },
+        ]),
+      ),
+    ).toEqual({ status: "malformed" });
+  });
+});
+
+describe("parseLaunch: sections", () => {
+  it("reads custom_canvas_course_sections", () => {
+    const launch = parseOk({
+      ...canvasLaunch(),
+      custom_canvas_course_sections: '[{"id": 2001, "name": "Section 01"}]',
+    });
+    expect(launch.sections).toEqual({
+      status: "sent",
+      sections: [{ canvasSectionId: "2001", name: "Section 01" }],
+    });
+  });
+
+  it("never fails a launch over a bad sections value", () => {
+    const launch = parseOk({
+      ...canvasLaunch(),
+      custom_canvas_course_sections: "{not json",
+    });
+    expect(launch.sections).toEqual({ status: "malformed" });
+    expect(launch.user.canvasLoginId).toBe("ts123");
   });
 });

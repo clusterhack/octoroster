@@ -87,13 +87,16 @@ describe("buildConfigXml", () => {
     });
   });
 
-  it("asks Canvas for the ids a launch requires", () => {
+  it("asks Canvas for the ids a launch requires, then the user's sections", () => {
     const custom = /<blti:custom>([\s\S]*?)<\/blti:custom>/.exec(xml);
-    expect(properties(custom?.[1] ?? "")).toEqual({
+    const fields = properties(custom?.[1] ?? "");
+    expect(fields).toEqual({
       canvas_user_login_id: "$Canvas.user.loginId",
       canvas_user_id: "$Canvas.user.id",
       canvas_course_id: "$Canvas.course.id",
+      canvas_course_sections: "$Canvas.course.sections",
     });
+    expect(Object.keys(fields).at(-1)).toBe("canvas_course_sections");
   });
 
   it("matches the snapshot", () => {

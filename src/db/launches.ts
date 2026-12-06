@@ -26,7 +26,13 @@ export async function recordLaunch(
     db,
     user._id,
     course._id,
-    { roles: launch.roles, extRoles: launch.extRoles },
+    {
+      roles: launch.roles,
+      extRoles: launch.extRoles,
+      ...(launch.sections.status === "sent" && {
+        sections: launch.sections.sections,
+      }),
+    },
     now,
   );
   return { user, course, enrollment };

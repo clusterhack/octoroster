@@ -124,6 +124,7 @@ describe.skipIf(!hasMongosh())("README mongosh snippets", () => {
         },
         roles: [role],
         extRoles: [],
+        sections: { status: "not-sent" },
       },
       new Date("2027-01-10T00:00:00Z"),
     );

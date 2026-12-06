@@ -106,6 +106,7 @@ async function launch(
       },
       roles: options.roles ?? ["Learner"],
       extRoles: [],
+      sections: { status: "not-sent" },
     },
     now,
   );

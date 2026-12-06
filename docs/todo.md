@@ -312,19 +312,27 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
 
 **Acceptance criteria:**
 
-- [ ] `/lti/config.xml` has `<lticm:property name="canvas_course_sections">$Canvas.course.sections</lticm:property>` in `blti:custom`, after the three V1 fields (SC 15).
-- [ ] `parseSections()` in `src/lti/params.ts` follows the spec's parsing rules:
+- [x] `/lti/config.xml` has `<lticm:property name="canvas_course_sections">$Canvas.course.sections</lticm:property>` in `blti:custom`, after the three V1 fields (SC 15).
+- [x] `parseSections()` in `src/lti/params.ts` follows the spec's parsing rules:
   - valid: at most 50 entries, numeric or digit-string ids, non-empty trimmed names; ids become digit strings, duplicates are dropped, the list is sorted by numeric id; `[]` is valid;
   - not sent: missing, empty, or the literal `$Canvas.course.sections`;
   - malformed: everything else, all or nothing.
-- [ ] `Launch` carries the result, and `upsertEnrollment` `$set`s `sections` only when the launch sent a valid value. A missing, unsubstituted or malformed value leaves the stored `sections` alone, and the launch succeeds (SC 16).
-- [ ] A malformed value logs `warn` "launch: sections ignored" with `reason: "malformed"` and nothing else from the value. A missing or unsubstituted one logs nothing (SC 10).
-- [ ] `scripts/dev-launch.ts` takes `--section "<id>:<name>"` (repeatable) and `--sections-raw '<value>'`, and sends no sections field when neither is given, as an install that hasn't been updated would. The test fixture's values are made up, not copied from a real launch.
+- [x] `Launch` carries the result, and `upsertEnrollment` `$set`s `sections` only when the launch sent a valid value. A missing, unsubstituted or malformed value leaves the stored `sections` alone, and the launch succeeds (SC 16).
+- [x] A malformed value logs `warn` "launch: sections ignored" with `reason: "malformed"` and nothing else from the value. A missing or unsubstituted one logs nothing (SC 10).
+- [x] `scripts/dev-launch.ts` takes `--section "<id>:<name>"` (repeatable) and `--sections-raw '<value>'`, and sends no sections field when neither is given, as an install that hasn't been updated would. The test fixture's values are made up, not copied from a real launch.
 
 **Verification:**
 
-- [ ] `npx vitest run test/lti test/db test/scripts`
-- [ ] Mutation checks: storing on a "not sent" launch (wiping), not storing `[]`, no sorting, no de-duplication, accepting a partly malformed array, a missing cap, logging the value.
+- [x] `npx vitest run test/lti test/db test/scripts`
+- [x] Mutation checks: storing on a "not sent" launch (wiping), not storing `[]`, no sorting, no de-duplication, accepting a partly malformed array, a missing cap, logging the value.
+
+**Done (2026-12-05).** 59 new tests; 541 in all.
+- **Parser** (`test/lti/params.test.ts`): Canvas's array, numeric sorting, digit-string and canonical ids, trimming, duplicate ids, extra fields ignored, `[]`, the 50-entry cap, the five "not sent" forms, 23 malformed shapes, and all-or-nothing.
+- **Storage** (`test/db/launch-persistence.test.ts`): no field until sections are sent; stored as given; replaced by a later launch, `[]` included; kept when a later launch's are not sent or malformed; separate per course.
+- **Launch route** (`test/lti/launch.test.ts`): stored through a real signed launch; kept silently when missing, empty or unsubstituted; on a malformed value the page still loads and exactly one warning is logged, holding only `reason: "malformed"` and no section name.
+- **`config.xml`:** the fourth custom field, last in `blti:custom`; the snapshot changed by that one line.
+- **Dev launch:** `--section "<id>:<name>"` (names may contain colons), `--sections-raw`, the two refused together, bad `--section` values rejected, and no field without either option.
+- **Mutation checks:** all 19 caught: wiping on "not sent" (in `recordLaunch` and in the upsert), not storing `[]`, no or text sorting, no de-duplication, non-canonical ids, accepting a partly malformed array, no cap or an off-by-one cap, the unsubstituted variable as malformed, untrimmed value or names, negative ids, a repeated field as "not sent", logging the value, warning on "not sent", no warning, and the `config.xml` field removed.
 
 **Dependencies:** Checkpoint V2-B
 **Files:** `src/lti/configXml.ts`, `src/lti/params.ts`, `src/db/enrollments.ts`, `src/db/launches.ts`, `src/lti/launch.ts` (the warning), `scripts/dev-launch.ts`, and tests in `test/lti/params.test.ts`, `test/lti/configXml.test.ts`, `test/lti/launch.test.ts`, `test/db/launch-persistence.test.ts`, `test/scripts/dev-launch.test.ts`, `test/helpers/lti.ts`

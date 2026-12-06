@@ -31,6 +31,7 @@ export function buildConfigXml(publicBaseUrl: string): string {
     <lticm:property name="canvas_user_login_id">$Canvas.user.loginId</lticm:property>
     <lticm:property name="canvas_user_id">$Canvas.user.id</lticm:property>
     <lticm:property name="canvas_course_id">$Canvas.course.id</lticm:property>
+    <lticm:property name="canvas_course_sections">$Canvas.course.sections</lticm:property>
   </blti:custom>
   <blti:extensions platform="canvas.instructure.com">
     <lticm:property name="tool_id">octoroster</lticm:property>

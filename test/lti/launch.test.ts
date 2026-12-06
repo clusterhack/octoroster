@@ -199,6 +199,83 @@ describe("valid launch", () => {
   });
 });
 
+describe("sections", () => {
+  const SECTIONS =
+    '[{"id": 2002, "name": "Lab Zeta"}, {"id": 2001, "name": "Section Omega"}]';
+  const storedSections = async () =>
+    (await db.collection("enrollments").findOne({}))?.sections as unknown;
+  const entries = () =>
+    logLines.map((l) => JSON.parse(l) as Record<string, unknown>);
+  const ignored = () =>
+    entries().filter((e) => e.msg === "launch: sections ignored");
+
+  it("stores the launch's sections on the enrollment, sorted by id", async () => {
+    const res = await post(signed({ custom_canvas_course_sections: SECTIONS }));
+    expect(res.statusCode).toBe(200);
+    expect(await storedSections()).toEqual([
+      { canvasSectionId: "2001", name: "Section Omega" },
+      { canvasSectionId: "2002", name: "Lab Zeta" },
+    ]);
+    expect(ignored()).toEqual([]);
+  });
+
+  it("keeps them, silently, when a later launch doesn't send the field", async () => {
+    await post(signed({ custom_canvas_course_sections: SECTIONS }));
+    for (const value of [undefined, "", "$Canvas.course.sections"]) {
+      const params = signed(
+        value === undefined ? {} : { custom_canvas_course_sections: value },
+      );
+      expect((await post(params)).statusCode).toBe(200);
+    }
+    expect(await storedSections()).toHaveLength(2);
+    expect(ignored()).toEqual([]);
+  });
+
+  it("keeps them when a later launch's value is malformed, and logs only that", async () => {
+    await post(signed({ custom_canvas_course_sections: SECTIONS }));
+    const res = await post(
+      signed({
+        custom_canvas_course_sections:
+          '[{"id": 2003, "name": "Section Kappa"}, {"id": "x"}]',
+      }),
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("Your GitHub account");
+    expect(await storedSections()).toHaveLength(2);
+
+    const warnings = ignored();
+    expect(warnings).toHaveLength(1);
+    const { level, msg, reason, reqId, time, pid, hostname, ...rest } =
+      warnings[0] ?? {};
+    expect({ level, msg, reason }).toEqual({
+      level: 40,
+      msg: "launch: sections ignored",
+      reason: "malformed",
+    });
+    expect([reqId, time, pid, hostname].every((v) => v !== undefined)).toBe(
+      true,
+    );
+    expect(rest).toEqual({});
+    const text = logLines.join("\n");
+    for (const name of ["Section Kappa", "Section Omega", "Lab Zeta"]) {
+      expect(text).not.toContain(name);
+    }
+  });
+
+  it("stores an empty list, replacing earlier sections", async () => {
+    await post(signed({ custom_canvas_course_sections: SECTIONS }));
+    await post(signed({ custom_canvas_course_sections: "[]" }));
+    expect(await storedSections()).toEqual([]);
+  });
+
+  it("leaves a launch without the field with no sections stored", async () => {
+    expect((await post(signed())).statusCode).toBe(200);
+    expect(await db.collection("enrollments").findOne({})).not.toHaveProperty(
+      "sections",
+    );
+  });
+});
+
 describe("Course roster section", () => {
   const INSTRUCTOR = "urn:lti:role:ims/lis/Instructor";
   const TA = "urn:lti:role:ims/lis/TeachingAssistant";

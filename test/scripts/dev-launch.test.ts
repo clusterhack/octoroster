@@ -65,6 +65,53 @@ describe("parseDevLaunchArgs", () => {
     });
   });
 
+  it("turns --section values into Canvas's sections JSON", () => {
+    const options = parseDevLaunchArgs([
+      "--login",
+      "alice",
+      "--section",
+      "2001:IT 22:544:650:01",
+      "--section",
+      "2002:Lab B",
+    ]);
+    expect(options.sections).toBeDefined();
+    expect(JSON.parse(options.sections ?? "")).toEqual([
+      { id: 2001, name: "IT 22:544:650:01" },
+      { id: 2002, name: "Lab B" },
+    ]);
+  });
+
+  it("passes --sections-raw through verbatim", () => {
+    expect(
+      parseDevLaunchArgs(["--login", "a", "--sections-raw", "{oops"]).sections,
+    ).toBe("{oops");
+    expect(
+      parseDevLaunchArgs(["--login", "a", "--sections-raw", "[]"]).sections,
+    ).toBe("[]");
+  });
+
+  it.each(["Lab B", "x1:Lab B", ":Lab B", "2001:", "2001: "])(
+    "rejects --section %j",
+    (spec) => {
+      expect(() =>
+        parseDevLaunchArgs(["--login", "a", "--section", spec]),
+      ).toThrow(/--section must be/);
+    },
+  );
+
+  it("refuses --section together with --sections-raw", () => {
+    expect(() =>
+      parseDevLaunchArgs([
+        "--login",
+        "a",
+        "--section",
+        "1:A",
+        "--sections-raw",
+        "[]",
+      ]),
+    ).toThrow(/can't be combined/);
+  });
+
   it("requires --login and rejects unknown options", () => {
     expect(() => parseDevLaunchArgs([])).toThrow(/--login/);
     expect(() => parseDevLaunchArgs(["--login", "a", "--bogus"])).toThrow();
@@ -82,6 +129,25 @@ describe("devLaunchParams", () => {
     expect(parsed.launch.user.email).toBe("alice@example.edu");
     expect(parsed.launch.course.contextId).toBe("c1");
     expect(parsed.launch.roles).toEqual(["Learner"]);
+  });
+
+  it("sends the sections field only when sections are given", () => {
+    const base = { login: "alice", roles: ["Learner"], course: "c1" };
+    expect(devLaunchParams(base)).not.toHaveProperty(
+      "custom_canvas_course_sections",
+    );
+    const params = devLaunchParams({
+      ...base,
+      sections: '[{"id":2001,"name":"Section 01"}]',
+    });
+    expect(params.custom_canvas_course_sections).toBe(
+      '[{"id":2001,"name":"Section 01"}]',
+    );
+    const parsed = parseLaunch(params);
+    expect(parsed.ok && parsed.launch.sections).toEqual({
+      status: "sent",
+      sections: [{ canvasSectionId: "2001", name: "Section 01" }],
+    });
   });
 
   it("gives a login the same ids every time, and other logins other ids", () => {

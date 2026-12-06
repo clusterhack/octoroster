@@ -69,6 +69,7 @@ async function launch(
       },
       roles,
       extRoles: [],
+      sections: { status: "not-sent" },
     },
     new Date(T0.getTime() + launches * 1000),
   );

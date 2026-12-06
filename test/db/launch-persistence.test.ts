@@ -16,6 +16,7 @@ function launch(
     course?: Partial<Launch["course"]>;
     roles?: string[];
     extRoles?: string[];
+    sections?: Launch["sections"];
   } = {},
 ): Launch {
   return {
@@ -41,6 +42,7 @@ function launch(
     },
     roles: overrides.roles ?? ["Learner"],
     extRoles: overrides.extRoles ?? ["urn:lti:instrole:ims/lis/Student"],
+    sections: overrides.sections ?? { status: "not-sent" },
   };
 }
 
@@ -292,6 +294,83 @@ describe("recordLaunch", () => {
     expect(userIds.size).toBe(1);
     expect(courseIds.size).toBe(1);
     expect(await counts(db)).toEqual({ users: 1, courses: 1, enrollments: 1 });
+  });
+});
+
+describe("recordLaunch: sections", () => {
+  const T3 = new Date("2027-01-15T12:00:00Z");
+  const sent = (...names: string[]): Launch["sections"] => ({
+    status: "sent",
+    sections: names.map((name, i) => ({
+      canvasSectionId: String(100 + i),
+      name,
+    })),
+  });
+  const stored = async () =>
+    (await db.collection("enrollments").findOne({}))?.sections as unknown;
+
+  it("has no sections field until a launch sends them", async () => {
+    await recordLaunch(db, launch(), T1);
+    const enrollment = await db.collection("enrollments").findOne({});
+    expect(enrollment).not.toHaveProperty("sections");
+  });
+
+  it("stores the sections a launch sent, as given", async () => {
+    const result = await recordLaunch(
+      db,
+      launch({ sections: sent("Section 01", "Lab B") }),
+      T1,
+    );
+    const expected = [
+      { canvasSectionId: "100", name: "Section 01" },
+      { canvasSectionId: "101", name: "Lab B" },
+    ];
+    expect(await stored()).toEqual(expected);
+    expect(result.enrollment.sections).toEqual(expected);
+  });
+
+  it("replaces them with what a later launch sent, an empty list included", async () => {
+    await recordLaunch(db, launch({ sections: sent("Section 01") }), T1);
+    await recordLaunch(db, launch({ sections: sent("Section 02") }), T2);
+    expect(await stored()).toEqual([
+      { canvasSectionId: "100", name: "Section 02" },
+    ]);
+    await recordLaunch(db, launch({ sections: sent() }), T3);
+    expect(await stored()).toEqual([]);
+  });
+
+  it.each([
+    ["not sent", { status: "not-sent" }],
+    ["malformed", { status: "malformed" }],
+  ] as const)(
+    "keeps the stored sections when a later launch's are %s",
+    async (_label, sections) => {
+      await recordLaunch(db, launch({ sections: sent("Section 01") }), T1);
+      const later = await recordLaunch(db, launch({ sections }), T2);
+      expect(await stored()).toEqual([
+        { canvasSectionId: "100", name: "Section 01" },
+      ]);
+      expect(later.enrollment.sections).toEqual([
+        { canvasSectionId: "100", name: "Section 01" },
+      ]);
+      // The launch itself is still recorded.
+      expect(await db.collection("enrollments").findOne({})).toMatchObject({
+        lastLaunchAt: T2,
+      });
+    },
+  );
+
+  it("keeps each course's sections on its own enrollment", async () => {
+    await recordLaunch(db, launch({ sections: sent("Section 01") }), T1);
+    await recordLaunch(
+      db,
+      launch({ course: { contextId: "ctx-2" }, sections: sent("Lab B") }),
+      T1,
+    );
+    const names = (await db.collection("enrollments").find({}).toArray()).map(
+      (e) => (e.sections as { name: string }[])[0]?.name,
+    );
+    expect(names.sort()).toEqual(["Lab B", "Section 01"]);
   });
 });
 

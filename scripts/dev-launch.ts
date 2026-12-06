@@ -2,6 +2,7 @@
 // temporary file, so the launch page can be clicked through without Canvas.
 //
 //   npm run dev:launch -- --login alice [--role Instructor] [--course cs101]
+//     [--section "2001:Section 01"]...
 //
 // Uses the .env credentials and the same signer as the tests. Refuses to
 // run unless PUBLIC_BASE_URL points at localhost. The form must be opened
@@ -27,6 +28,11 @@ export interface DevLaunchOptions {
   course: string;
   courseTitle?: string;
   name?: string;
+  /**
+   * The raw custom_canvas_course_sections value. Absent means the field
+   * isn't sent, as from an install whose configuration predates sections.
+   */
+  sections?: string;
 }
 
 const USAGE = `Usage: npm run dev:launch -- --login <netid> [options]
@@ -35,7 +41,29 @@ const USAGE = `Usage: npm run dev:launch -- --login <netid> [options]
   --name <full name>       Display name (default: "Dev User <netid>")
   --role <role>            LTI role, repeatable (default: Learner)
   --course <id>            Course context id (default: dev-course)
-  --course-title <title>   Course title (default: "Dev course <id>")`;
+  --course-title <title>   Course title (default: "Dev course <id>")
+  --section <id>:<name>    A section of the user, repeatable; the id is digits
+                           (e.g. --section "2001:IT 22:544:650:01")
+  --sections-raw <value>   The sections field verbatim, e.g. '[]' or a
+                           malformed value (not with --section)
+  Without --section or --sections-raw, the launch sends no sections field.`;
+
+/** The JSON Canvas sends for $Canvas.course.sections, from --section values. */
+function sectionsJson(specs: string[]): string {
+  return JSON.stringify(
+    specs.map((spec) => {
+      const colon = spec.indexOf(":");
+      const id = spec.slice(0, colon);
+      const name = spec.slice(colon + 1);
+      if (colon === -1 || !/^\d+$/.test(id) || name.trim() === "") {
+        throw new Error(
+          `--section must be <digits>:<name>, got "${spec}"\n\n${USAGE}`,
+        );
+      }
+      return { id: Number(id), name };
+    }),
+  );
+}
 
 /** Parses command-line options; throws with usage text on bad input. */
 export function parseDevLaunchArgs(argv: string[]): DevLaunchOptions {
@@ -51,6 +79,8 @@ export function parseDevLaunchArgs(argv: string[]): DevLaunchOptions {
         role: { type: "string", multiple: true },
         course: { type: "string" },
         "course-title": { type: "string" },
+        section: { type: "string", multiple: true },
+        "sections-raw": { type: "string" },
       },
     }));
   } catch (err) {
@@ -59,6 +89,15 @@ export function parseDevLaunchArgs(argv: string[]): DevLaunchOptions {
   if (!values.login) {
     throw new Error(`--login is required\n\n${USAGE}`);
   }
+  if (values.section !== undefined && values["sections-raw"] !== undefined) {
+    throw new Error(
+      `--section and --sections-raw can't be combined\n\n${USAGE}`,
+    );
+  }
+  const sections =
+    values.section !== undefined
+      ? sectionsJson(values.section)
+      : values["sections-raw"];
   return {
     login: values.login,
     roles: values.role ?? ["Learner"],
@@ -67,6 +106,7 @@ export function parseDevLaunchArgs(argv: string[]): DevLaunchOptions {
       courseTitle: values["course-title"],
     }),
     ...(values.name !== undefined && { name: values.name }),
+    ...(sections !== undefined && { sections }),
   };
 }
 
@@ -98,6 +138,9 @@ export function devLaunchParams(options: DevLaunchOptions): FormParams {
     context_title: options.courseTitle ?? `Dev course ${options.course}`,
     context_label: options.course.toUpperCase(),
     roles: options.roles.join(","),
+    ...(options.sections !== undefined && {
+      custom_canvas_course_sections: options.sections,
+    }),
   });
 }
 
@@ -155,8 +198,10 @@ async function main(): Promise<void> {
   const dir = await mkdtemp(join(tmpdir(), "octoroster-launch-"));
   const file = join(dir, "launch.html");
   await writeFile(file, page, { mode: 0o600 });
+  const sections =
+    options.sections === undefined ? "no sections field" : "with sections";
   console.log(
-    `Launch form for ${options.login} (${options.roles.join(", ")}):`,
+    `Launch form for ${options.login} (${options.roles.join(", ")}; ${sections}):`,
   );
   console.log(`  ${pathToFileURL(file).href}`);
   console.log("Open it within 5 minutes; each form works once.");

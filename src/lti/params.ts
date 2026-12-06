@@ -25,6 +25,23 @@ export interface LaunchCourse {
   label: string | null;
 }
 
+/** One of the user's sections in the launch's course. */
+export interface CourseSection {
+  /** Canvas's numeric section id, as a string of digits. */
+  canvasSectionId: string;
+  /** The section name as Canvas sent it, trimmed. */
+  name: string;
+}
+
+/**
+ * What a launch said about the user's sections. Only "sent" replaces the
+ * stored sections; the other two leave them as they were.
+ */
+export type SectionsField =
+  | { status: "sent"; sections: CourseSection[] }
+  | { status: "not-sent" }
+  | { status: "malformed" };
+
 export interface Launch {
   user: LaunchUser;
   course: LaunchCourse;
@@ -37,6 +54,8 @@ export interface Launch {
    * `urn:lti:instrole:ims/lis/Student`.
    */
   extRoles: string[];
+  /** From `custom_canvas_course_sections` ($Canvas.course.sections). */
+  sections: SectionsField;
 }
 
 export const IDENTITY_FIELDS = [
@@ -53,6 +72,10 @@ export type ParseResult =
   | { ok: false; kind: "missing-context" };
 
 const DIGITS = /^\d+$/;
+
+export const SECTIONS_FIELD = "custom_canvas_course_sections";
+const SECTIONS_VARIABLE = "$Canvas.course.sections";
+export const MAX_SECTIONS = 50;
 
 /**
  * A single trimmed, non-empty value, or null. Repeated fields are ambiguous
@@ -82,6 +105,62 @@ function roleList(params: OAuthParams, name: string): string[] {
         .filter((r) => r !== ""),
     ),
   ];
+}
+
+/** A section id as canonical digits ("007" and 7 are both "7"), or null. */
+function sectionId(id: unknown): string | null {
+  if (typeof id === "number") {
+    return Number.isSafeInteger(id) && id >= 0 ? String(id) : null;
+  }
+  if (typeof id === "string" && DIGITS.test(id)) return BigInt(id).toString();
+  return null;
+}
+
+function bySectionId(a: CourseSection, b: CourseSection): number {
+  const x = BigInt(a.canvasSectionId);
+  const y = BigInt(b.canvasSectionId);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/**
+ * Reads `$Canvas.course.sections`: a JSON array of `{ id, name }`, the
+ * course sections the user is actively enrolled in. All or nothing: one
+ * entry that doesn't fit makes the whole value malformed. Pure.
+ */
+export function parseSections(
+  value: string | readonly string[] | undefined,
+): SectionsField {
+  if (value === undefined) return { status: "not-sent" };
+  if (typeof value !== "string") return { status: "malformed" };
+  const text = value.trim();
+  if (text === "" || text === SECTIONS_VARIABLE) return { status: "not-sent" };
+
+  let entries: unknown;
+  try {
+    entries = JSON.parse(text);
+  } catch {
+    return { status: "malformed" };
+  }
+  if (!Array.isArray(entries) || entries.length > MAX_SECTIONS) {
+    return { status: "malformed" };
+  }
+  const byId = new Map<string, CourseSection>();
+  for (const entry of entries as unknown[]) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+      return { status: "malformed" };
+    }
+    const { id, name } = entry as Record<string, unknown>;
+    const canvasSectionId = sectionId(id);
+    const trimmed = typeof name === "string" ? name.trim() : "";
+    if (canvasSectionId === null || trimmed === "") {
+      return { status: "malformed" };
+    }
+    // A repeated id keeps its first name.
+    if (!byId.has(canvasSectionId)) {
+      byId.set(canvasSectionId, { canvasSectionId, name: trimmed });
+    }
+  }
+  return { status: "sent", sections: [...byId.values()].sort(bySectionId) };
 }
 
 export function parseLaunch(params: OAuthParams): ParseResult {
@@ -132,6 +211,7 @@ export function parseLaunch(params: OAuthParams): ParseResult {
       },
       roles: roleList(params, "roles"),
       extRoles: roleList(params, "ext_roles"),
+      sections: parseSections(params[SECTIONS_FIELD]),
     },
   };
 }

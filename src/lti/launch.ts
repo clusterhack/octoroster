@@ -122,6 +122,11 @@ export function registerLaunchRoute(app: FastifyInstance, deps: AppDeps): void {
     }
 
     const { launch } = parsed;
+    if (launch.sections.status === "malformed") {
+      // Never the value: it holds section names. The launch goes on, and
+      // the stored sections are kept.
+      request.log.warn({ reason: "malformed" }, "launch: sections ignored");
+    }
     let records;
     try {
       records = await recordLaunch(deps.db, launch, at);
