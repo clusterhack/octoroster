@@ -100,9 +100,9 @@ T20 roster/names.ts ──────────┤
 
 ### Checkpoint V2-C: Sections, local and in Canvas (human-assisted)
 
-- [ ] Checks and coverage pass; locally, a dev student launch with a section shows it, and the downloaded file's `section` column matches and uploads to Classroom50
-- [ ] Deployed; in the sandbox, after the tool's configuration is updated, the test student's real section is on their page and in the instructor's file (SC 19)
-- [ ] Human review
+- [x] Checks and coverage pass; locally, a dev student launch with a section shows it, and the downloaded file's `section` column matches and uploads to Classroom50
+- [x] Deployed; in the sandbox, after the tool's configuration is updated, the test student's real section is on their page and in the instructor's file (SC 19)
+- [x] Human review
 
 ### Phase 5: Completion
 
@@ -139,7 +139,7 @@ T20 roster/names.ts ──────────┤
 | Title-casing or the name split produces odd names | Low | Mixed-case words are left alone, and the split only runs when Canvas sent no given or family name. Both are documented in the README. Only the exported cells change, never the stored data. |
 | `$Canvas.course.sections` arrives in a different shape than the docs describe, or isn't substituted in course navigation | Med | Parsing is all or nothing and never fails a launch, so the worst case is no sections, not a broken tool. Checkpoint V2-C looks at a real launch before the README steps are final. If the shape differs, the parsing rule changes in the spec first. |
 | Existing installs keep the old configuration, so sections never arrive | Med | Expected: the README tells installers how to update the tool, and V2-C confirms the steps. A launch without the field keeps stored sections and still works. |
-| Classroom50 rejects or misreads the `section` column, or a joined "A; B" | Low | The column is documented as optional. Checkpoint V2-C uploads a file with sections. Staff can edit a joined cell before uploading. |
+| Classroom50 rejects or misreads the `section` column, or a joined "A;B" | Low | The column is documented as optional. Checkpoint V2-C uploaded a file with two sections: Classroom50 took the joined cell as one section, as documented. Staff can edit a joined cell before uploading. |
 | Refactoring `tokenHolder` out of the GitHub routes changes their behavior | Low | The refactor is behavior-preserving, and the existing GitHub route and status tests pass unchanged. |
 
 ## Open Questions

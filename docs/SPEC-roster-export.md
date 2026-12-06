@@ -109,7 +109,7 @@ Canvas sends a user's sections only when the tool's configuration asks for them,
   | `Sección 2` | `section-seccion-2` |
 
   A name with no letters or digits left after step 3 is skipped.
-- **Export:** the `section` column holds the export form of each section, in section-id order, with duplicates (after conversion) dropped, joined with `;` and no space (`section-01;section-lab-b`). With several sections Classroom50 may read the cell as a single section; staff can edit it before uploading. The cell is blank when no section is recorded, or none has letters or digits.
+- **Export:** the `section` column holds the export form of each section, in section-id order, with duplicates (after conversion) dropped, joined with `;` and no space (`section-01;section-lab-b`). With several sections Classroom50 reads the cell as a single section (seen at Checkpoint V2-C); staff can edit it before uploading. The cell is blank when no section is recorded, or none has letters or digits.
 - **What isn't known:** only sections of students who opened Octoroster after the configuration update. A student's row has a blank `section` until their next launch, and a section change shows up only at their next launch.
 
 ### Route
@@ -176,7 +176,7 @@ scripts/
 - **Drops and never-launched students:** see "Who is in the file".
 - **Canvas Test Student:** "Student view" launches as `Learner`, so it's exported if someone links GitHub with it.
 - **Sections come only from launches:** a student's `section` is blank until they open Octoroster after the tool's configuration is updated, and a change shows up at their next launch. Filling them in otherwise would need the Canvas API.
-- **Several sections:** written as one cell, joined with `;`, which Classroom50 may read as a single section.
+- **Several sections:** written as one cell, joined with `;`, which Classroom50 reads as a single section.
 - **Two names, one export form:** different Canvas names can convert to the same value (`Lab A` and `lab-a`), and then share a section in Classroom50.
 - **The roster token is a bearer credential:** for 30 minutes, whoever holds it can download the roster, from any browser. Keeping it out of URLs removes the easy ways to pass it on (copied links, history, the downloads list, a shared screen), and a later launch without a staff role revokes it. Tying it to one browser would need a first-party cookie or a sign-in, which the Canvas iframe can't reliably provide.
 

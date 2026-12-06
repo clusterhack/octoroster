@@ -394,14 +394,23 @@ Added after Checkpoint V2-B: launches record the user's Canvas sections, the pag
 
 ### Checkpoint V2-C: Sections, local and in Canvas (human-assisted)
 
-- [ ] `npm run typecheck && npm run lint && npm run test:coverage` pass, with the coverage targets.
-- [ ] Locally: `npm run dev`, then dev launches of a linked student with `--section`, then with no section option (the section stays), then an instructor. The page shows the student's section, and the downloaded file's `section` column matches. That file uploads to the Classroom50 test classroom.
-- [ ] The user deploys. In the Rutgers sandbox:
-  - before the tool's configuration is updated, a test-student launch still works and changes no stored sections;
+- [x] `npm run typecheck && npm run lint && npm run test:coverage` pass, with the coverage targets.
+- [x] Locally: `npm run dev`, then dev launches of a linked student with `--section`, then with no section option (the section stays), then an instructor. The page shows the student's section, and the downloaded file's `section` column matches. That file uploads to the Classroom50 test classroom.
+- [x] The user deploys. In the Rutgers sandbox:
+  - before the tool's configuration is updated, a test-student launch still works and changes no stored sections (not checked: see below);
   - the user updates the tool's configuration (the steps the README gives, corrected here if they turn out different);
   - the test student's next launch shows their real section on the page;
   - the instructor's downloaded file has it in the `section` column (SC 19).
-- [ ] Human review
+- [x] Human review
+
+**Done (2026-12-06).**
+
+- **Checks:** typecheck, lint and `npm run test:coverage` pass with the targets: 575 tests, `src/roster` at 100% lines, `src/lti` at 100%.
+- **Local launches:** `stu1` (linked) launched with two sections, `2001:IT 22:544:650:01` and `2002:Lab B (Fri.)`. The page showed "Sections" with both names as sent, and the enrollment stored them unchanged in id order. A second launch with no sections field kept them (only `lastLaunchAt` moved). `prof1` saw no Section row.
+- **Local download:** `octoroster-2579814583-2026-12-06.csv` matches a fresh `rosterCsv(loadRoster())` byte for byte. The header ends with `section`, and `stu1`'s cell is `section-it-22-544-650-01;section-lab-b-fri`. The server log has no section names.
+- **Classroom50:** the user uploaded that file (web "Upload roster", "Roster CSV"). `stu1` was put in one section named `section-it-22-544-650-01;section-lab-b-fri`, so Classroom50 reads a joined cell as a single section. The README, spec and plan now say so instead of "may".
+- **Sandbox:** after the deploy, `/lti/config.xml` includes `canvas_course_sections`. The user edited the tool (Settings → Apps → View App Configurations → gear → Edit): the form has a Custom Fields box listing the three existing fields, and the new line went below them, as the README says. The test student's page then showed their real section, and the instructor's download had its export form in the `section` column (SC 19). So Canvas substitutes `$Canvas.course.sections` in course navigation, in a shape the parser accepts.
+- **Not checked in the sandbox:** a launch before the configuration update. There are no other installs to protect, and keeping stored sections on a launch without the field was checked locally and is covered by tests.
 
 ## Phase 5: Completion
 

@@ -74,7 +74,7 @@ Section names are converted for Classroom50: accents are removed, the name is lo
 | `Sections 1-2` | `sections-1-2` |
 | `Lab B (Fri.)` | `section-lab-b-fri` |
 
-A student in several sections gets them all in one cell, in Canvas's section order, joined with `;` and no space: `section-01;section-lab-b`. Classroom50 may read that as a single section, so edit the cell before uploading if that's not what you want. Sections are recorded each time a student opens Octoroster, so the column fills in as students open it, and a section change shows up after their next visit. Octoroster's records and its page keep the section names as Canvas sent them.
+A student in several sections gets them all in one cell, in Canvas's section order, joined with `;` and no space: `section-01;section-lab-b`. Classroom50 reads that as a single section with that whole name, so edit the cell before uploading if that's not what you want. Sections are recorded each time a student opens Octoroster, so the column fills in as students open it, and a section change shows up after their next visit. Octoroster's records and its page keep the section names as Canvas sent them.
 
 Only students are exported. Students who haven't linked are left out, and so are instructors, TAs and observers: add course staff in Classroom50 separately (for example with `gh teacher staff add`).
 
@@ -84,7 +84,7 @@ Only students are exported. Students who haven't linked are left out, and so are
 - **Renamed GitHub accounts:** `username` is the name when the student linked. The web upload goes by `github_id` and asks you to confirm a mismatch; the command-line import fails that row. Use the web upload.
 - **Canvas Test Student:** "Student view" opens Octoroster as a student, so the test student is exported if someone links a GitHub account with it.
 - **Sections come only from students' visits:** a student's `section` is blank until they open Octoroster after the tool's configuration includes sections (see the install section), and a change in Canvas shows up only at their next visit.
-- **Several sections:** they're written as one cell, joined with `;`, which Classroom50 may read as a single section.
+- **Several sections:** they're written as one cell, joined with `;`, which Classroom50 reads as a single section.
 - **Two names, one value:** different Canvas section names can convert to the same value (`Lab A` and `lab-a` both become `section-lab-a`), and those students then share a section in Classroom50.
 
 ## Development
